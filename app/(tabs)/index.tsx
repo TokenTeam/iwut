@@ -113,8 +113,28 @@ const courseListStyles = StyleSheet.create({
   separator: { height: CARD_GAP },
 });
 const COURSE_CONTENT_POSITION = { disabled: true };
-const courseKeyExtractor = (course: Course, index: number) =>
-  `${course.name}-${course.sectionStart}-${course.weekStart}-${index}`;
+
+function getCourseListKeys(courses: Course[]) {
+  const occurrences = new Map<string, number>();
+  return courses.map((course) => {
+    const identity = JSON.stringify([
+      course.name,
+      course.teacher,
+      course.room,
+      course.day,
+      course.weekStart,
+      course.weekEnd,
+      course.sectionStart,
+      course.sectionEnd,
+      course.startTime,
+      course.endTime,
+      course.source,
+    ]);
+    const occurrence = occurrences.get(identity) ?? 0;
+    occurrences.set(identity, occurrence + 1);
+    return `${identity}:${occurrence}`;
+  });
+}
 
 function CourseSeparator() {
   return <View style={courseListStyles.separator} />;
@@ -272,6 +292,22 @@ export default function HomeScreen() {
         )
         .sort((a, b) => a.sectionStart - b.sectionStart),
     [courses, tomorrowDay, tomorrowWeek],
+  );
+  const todayCourseKeys = useMemo(
+    () => getCourseListKeys(todayCourses),
+    [todayCourses],
+  );
+  const tomorrowCourseKeys = useMemo(
+    () => getCourseListKeys(tomorrowCourses),
+    [tomorrowCourses],
+  );
+  const getTodayCourseKey = useCallback(
+    (_course: Course, index: number) => todayCourseKeys[index],
+    [todayCourseKeys],
+  );
+  const getTomorrowCourseKey = useCallback(
+    (_course: Course, index: number) => tomorrowCourseKeys[index],
+    [tomorrowCourseKeys],
   );
 
   const paletteColors = colorPalette.colors;
@@ -692,7 +728,7 @@ export default function HomeScreen() {
                   {hasCourses && todayCourses.length > 0 ? (
                     <FlashList
                       data={todayCourses}
-                      keyExtractor={courseKeyExtractor}
+                      keyExtractor={getTodayCourseKey}
                       style={{ flex: 1 }}
                       contentContainerStyle={courseListStyles.content}
                       ItemSeparatorComponent={CourseSeparator}
@@ -720,7 +756,7 @@ export default function HomeScreen() {
                   {hasCourses && tomorrowCourses.length > 0 ? (
                     <FlashList
                       data={tomorrowCourses}
-                      keyExtractor={courseKeyExtractor}
+                      keyExtractor={getTomorrowCourseKey}
                       style={{ flex: 1 }}
                       contentContainerStyle={courseListStyles.content}
                       ItemSeparatorComponent={CourseSeparator}

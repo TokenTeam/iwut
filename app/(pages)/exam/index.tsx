@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   Pressable,
@@ -200,28 +200,23 @@ function DateBadge({
   );
 }
 
-function ExamCard({
+const ExamCard = memo(function ExamCard({
   exam,
   isDark,
-  nowMs,
+  status,
+  pillLabel,
   t,
 }: {
   exam: Exam;
   isDark: boolean;
-  nowMs: number;
+  status: ExamStatus;
+  pillLabel?: string;
   t: ReturnType<typeof useT>;
 }) {
-  const status = getExamStatus(exam, nowMs);
   const { accent, soft } = statusColor(status, isDark);
   const date = parseExamDate(exam.date);
   const timeRange = `${exam.startTime}-${exam.endTime}`;
   const timeText = date?.weekday ? `${date.weekday} ${timeRange}` : timeRange;
-  const showCountdown =
-    status === "upcoming" &&
-    (!exam.rawStatus || /^[0-2]$/.test(exam.rawStatus));
-  const pillLabel = showCountdown
-    ? (countdownLabel(exam.startAt, nowMs, t) ?? undefined)
-    : undefined;
   return (
     <View className="flex-row gap-3 rounded-2xl bg-white p-4 dark:bg-neutral-800">
       <DateBadge parts={date} accent={accent} soft={soft} />
@@ -278,9 +273,9 @@ function ExamCard({
       </View>
     </View>
   );
-}
+});
 
-function NotArrangedCard({
+const NotArrangedCard = memo(function NotArrangedCard({
   item,
   isDark,
   t,
@@ -326,7 +321,7 @@ function NotArrangedCard({
       </View>
     </View>
   );
-}
+});
 
 const SEGMENT_PADDING = 4;
 
@@ -445,20 +440,22 @@ export default function ExamScreen() {
     () => exams.filter((exam) => isExamInTerm(exam, termStart)),
     [exams, termStart],
   );
-  const upcoming = useMemo(
-    () =>
-      currentTermExams
-        .filter((exam) => getExamStatus(exam, nowMs) !== "finished")
-        .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt)),
-    [currentTermExams, nowMs],
-  );
-  const finished = useMemo(
-    () =>
-      currentTermExams
-        .filter((exam) => getExamStatus(exam, nowMs) === "finished")
-        .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt)),
-    [currentTermExams, nowMs],
-  );
+  const { upcoming, finished } = useMemo(() => {
+    const upcoming: { exam: Exam; status: ExamStatus }[] = [];
+    const finished: Exam[] = [];
+
+    for (const exam of currentTermExams) {
+      const status = getExamStatus(exam, nowMs);
+      if (status === "finished") finished.push(exam);
+      else upcoming.push({ exam, status });
+    }
+
+    upcoming.sort(
+      (a, b) => Date.parse(a.exam.startAt) - Date.parse(b.exam.startAt),
+    );
+    finished.sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt));
+    return { upcoming, finished };
+  }, [currentTermExams, nowMs]);
 
   const counts: Record<ExamTab, number> = {
     upcoming: upcoming.length,
@@ -628,12 +625,18 @@ export default function ExamScreen() {
         >
           <ExamListPage>
             {upcoming.length > 0 ? (
-              upcoming.map((exam) => (
+              upcoming.map(({ exam, status }) => (
                 <ExamCard
                   key={exam.id}
                   exam={exam}
                   isDark={isDark}
-                  nowMs={nowMs}
+                  status={status}
+                  pillLabel={
+                    status === "upcoming" &&
+                    (!exam.rawStatus || /^[0-2]$/.test(exam.rawStatus))
+                      ? (countdownLabel(exam.startAt, nowMs, t) ?? undefined)
+                      : undefined
+                  }
                   t={t}
                 />
               ))
@@ -664,7 +667,7 @@ export default function ExamScreen() {
                   key={exam.id}
                   exam={exam}
                   isDark={isDark}
-                  nowMs={nowMs}
+                  status="finished"
                   t={t}
                 />
               ))

@@ -235,13 +235,27 @@ function blendColorOver(color: string, surfaceColor: string): string {
   });
 }
 
+function buildWeekDays(
+  courseDays: ReturnType<typeof indexScheduleCourses>,
+  week: number,
+  showOtherWeekCourses: boolean,
+) {
+  return buildOtherWeekSchedule(
+    courseDays,
+    buildCurrentWeekCourses(courseDays, week),
+    week,
+    showOtherWeekCourses,
+  );
+}
+
 interface WeekPanelProps {
   week: number;
   courseDays: ReturnType<typeof indexScheduleCourses>;
+  selectedWeekDays?: ReturnType<typeof buildWeekDays>;
+  showOtherWeekCourses: boolean;
   termStart?: string;
   today?: number;
   showDates: boolean;
-  showOtherWeekCourses: boolean;
   layout: ScheduleLayoutInfo;
   pixelLayout: SchedulePixelLayout;
   dayLabels: string[];
@@ -268,10 +282,11 @@ interface WeekPanelProps {
 const WeekPanel = React.memo(function WeekPanel({
   week,
   courseDays,
+  selectedWeekDays,
+  showOtherWeekCourses,
   termStart,
   today,
   showDates,
-  showOtherWeekCourses,
   layout,
   pixelLayout,
   dayLabels,
@@ -286,19 +301,10 @@ const WeekPanel = React.memo(function WeekPanel({
   onCourseLongPress,
   onAddSlot,
 }: WeekPanelProps) {
-  const currentDays = useMemo(
-    () => buildCurrentWeekCourses(courseDays, week),
-    [courseDays, week],
-  );
   const weekDays = useMemo(
     () =>
-      buildOtherWeekSchedule(
-        courseDays,
-        currentDays,
-        week,
-        showOtherWeekCourses,
-      ),
-    [courseDays, currentDays, week, showOtherWeekCourses],
+      selectedWeekDays ?? buildWeekDays(courseDays, week, showOtherWeekCourses),
+    [courseDays, selectedWeekDays, week, showOtherWeekCourses],
   );
   const weekDaysRef = useLatest(weekDays);
 
@@ -346,7 +352,7 @@ const WeekPanel = React.memo(function WeekPanel({
           locatorBg={locatorBg}
           isDark={isDark}
           mutedColor={mutedColor}
-          currentCourses={currentDays[dayIdx]}
+          currentCourses={weekDays[dayIdx].current}
           otherCourses={weekDays[dayIdx].visibleOther}
           courseBackgrounds={courseBackgrounds}
           otherWeekBg={otherWeekBg}
@@ -530,6 +536,14 @@ export function Schedule({
     [courses, paletteColors.length],
   );
   const courseDays = useMemo(() => indexScheduleCourses(courses), [courses]);
+  const hasPagerSize = pagerSize.width > 0 && pagerSize.height > 0;
+  const selectedWeekDays = useMemo(
+    () =>
+      hasPagerSize
+        ? buildWeekDays(courseDays, week, showOtherWeekCourses)
+        : undefined,
+    [courseDays, hasPagerSize, week, showOtherWeekCourses],
+  );
 
   const isInCurrentWeek = useCallback(
     (c: Course) => c.weekStart <= week && c.weekEnd >= week,
@@ -762,10 +776,11 @@ export function Schedule({
       <WeekPanel
         week={panelWeek}
         courseDays={courseDays}
+        selectedWeekDays={panelWeek === week ? selectedWeekDays : undefined}
+        showOtherWeekCourses={showOtherWeekCourses}
         termStart={termStart}
         today={panelWeek === currentWeek ? today : undefined}
         showDates={showDates}
-        showOtherWeekCourses={showOtherWeekCourses}
         layout={layout}
         pixelLayout={pixelLayout}
         dayLabels={dayLabels}
@@ -783,11 +798,13 @@ export function Schedule({
     ),
     [
       courseDays,
+      selectedWeekDays,
+      showOtherWeekCourses,
+      week,
       termStart,
       currentWeek,
       today,
       showDates,
-      showOtherWeekCourses,
       layout,
       pixelLayout,
       dayLabels,
@@ -881,8 +898,7 @@ export function Schedule({
           style={{ flex: 1, minHeight: 0, overflow: "hidden" }}
           onLayout={handlePagerLayout}
         >
-          {pagerSize.width <= 0 ||
-          pagerSize.height <= 0 ? null : scrollWeekend ? (
+          {!hasPagerSize ? null : scrollWeekend ? (
             <ScrollView
               horizontal
               ref={setWeekendScrollRef}

@@ -1,4 +1,3 @@
-import { useMappingHelper } from "@shopify/flash-list";
 import { memo, useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -183,8 +182,6 @@ export const DayColumn = memo(function DayColumn({
   ) => void;
   onAddSlot: (day: number, sectionStart: number, sectionEnd: number) => void;
 }) {
-  const { getMappingKey } = useMappingHelper();
-
   const currentCells = useMemo(
     () => buildCurrentScheduleCells(currentCourses, layout),
     [currentCourses, layout],
@@ -336,17 +333,13 @@ export const DayColumn = memo(function DayColumn({
         {positionedOtherCells.map((cell, ci) =>
           renderCell(
             cell,
-            `other-${getMappingKey(`${cell.course.name}-${cell.course.sectionStart}-${cell.course.weekStart}-${ci}`, ci)}`,
+            `other-${cell.course.name}-${cell.course.sectionStart}-${cell.course.weekStart}-${ci}`,
             true,
           ),
         )}
 
-        {positionedCurrentCells.map((cell, ci) =>
-          renderCell(
-            cell,
-            `cur-${getMappingKey(cell.range.sectionStart, ci)}`,
-            false,
-          ),
+        {positionedCurrentCells.map((cell) =>
+          renderCell(cell, `cur-${cell.range.sectionStart}`, false),
         )}
       </View>
     </View>
