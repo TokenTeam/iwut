@@ -38,9 +38,18 @@
 
 > 您可以访问 [Expo Docs](https://docs.expo.dev/develop/) 获取更详细的开发指引。
 
+首次克隆或更新依赖后，您可以运行对应的准备脚本，脚本会安装依赖并安装 Agent Skills。
+
+macOS / Linux
+
 ```bash
-bun install --frozen-lockfile
-cp .env.local.example .env.local
+bash ./scripts/prepare.sh
+```
+
+Windows PowerShell
+
+```powershell
+.\scripts\prepare.ps1
 ```
 
 在有 Dev Client 的前提下，运行以下命令启动 Metro 热重载：

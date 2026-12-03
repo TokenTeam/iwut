@@ -49,3 +49,6 @@ app-example
 
 # local config
 sentry.options.json
+
+# Agent Skills
+/.agents/skills/
