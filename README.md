@@ -40,17 +40,17 @@
 
 首次克隆或更新依赖后，您可以运行对应的准备脚本，脚本会安装依赖并安装 Agent Skills。
 
-macOS / Linux
+- macOS / Linux
 
-```bash
-bash ./scripts/prepare.sh
-```
+  ```bash
+  bash ./scripts/prepare.sh
+  ```
 
-Windows PowerShell
+- Windows PowerShell
 
-```powershell
-.\scripts\prepare.ps1
-```
+  ```powershell
+  .\scripts\prepare.ps1
+  ```
 
 在有 Dev Client 的前提下，运行以下命令启动 Metro 热重载：
 
@@ -81,9 +81,13 @@ bun run check
 
 ## 许可
 
-使用、修改或再分发本项目表示您已阅读并同意[用户协议](./docs/legal/USER_AGREEMENT.zh-CN.md)与[隐私政策](./docs/legal/PRIVACY_POLICY.zh-CN.md)。
+本项目基于 GNU Affero General Public License v3.0 或后续版本（AGPL-3.0-or-later）授权发布。您可以在遵守许可证条款的前提下使用、修改和再分发本项目，详情请参阅 [LICENSE](./LICENSE)。
 
-本项目基于 GNU Affero General Public License v3.0 或后续版本授权发布，如果您修改并通过网络向用户提供本项目的版本，应按 AGPLv3 的要求向这些用户提供对应源代码，详情请参阅 [LICENSE](./LICENSE)。
+请注意，开源许可并不意味着对「掌上吾理」及 TokenTeam 的名称、Logo、商标及其他品牌标识的授权。未经相应权利人许可，请勿以可能造成混淆的方式使用相关标识，或明示、暗示您的衍生项目与官方项目存在关联、授权或背书关系。
+
+对于基于本项目开发或分发的第三方客户端，我们不对其功能、安全性、稳定性及隐私保护作出任何保证，亦不对其提供技术支持。在适用法律允许的范围内，我们不承担因使用第三方客户端而产生的损失或其他责任。
+
+使用掌上吾理官方客户端及相关服务时，请参阅[用户协议](./docs/legal/USER_AGREEMENT.zh-CN.md)与[隐私政策](./docs/legal/PRIVACY_POLICY.zh-CN.md)。上述协议与政策不限制您依据开源许可证享有的权利。
 
 ## 活动
 
