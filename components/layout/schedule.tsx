@@ -1,5 +1,4 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { BlurView } from "expo-blur";
 import { useIsFocused, useRouter } from "expo-router";
 import React, {
@@ -18,10 +17,11 @@ import {
   Text,
   View,
   type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   type ScrollViewInstance,
 } from "react-native";
+import PagerView, {
+  type PagerViewOnPageSelectedEvent,
+} from "react-native-pager-view";
 
 import { CourseShareSheet } from "@/components/share/course-share-sheet";
 import { WEEKDAY_KEYS } from "@/constants/weekdays";
@@ -123,8 +123,6 @@ const HEADER_HEIGHT_WITH_DATES = 40;
 const SIDEBAR_WIDTH = 24;
 const PEEK_WIDTH = 20;
 const WEEK_DATA = Array.from({ length: MAX_WEEK }, (_, i) => i + 1);
-const weekKeyExtractor = (week: number) => String(week);
-const PAGER_CONTENT_POSITION = { disabled: true };
 const styles = StyleSheet.create({
   fill: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
 });
@@ -363,152 +361,76 @@ const WeekPanel = React.memo(function WeekPanel({
 
 function WeekPager({
   week,
-  width,
-  height,
   renderPanel,
   onWeekChange,
   onReady,
 }: {
   week: number;
-  width: number;
-  height: number;
   renderPanel: (week: number) => ReactNode;
   onWeekChange?: (week: number) => void;
   onReady?: () => void;
 }) {
   const isFocused = useIsFocused();
-  const [hasFocused, setHasFocused] = useState(isFocused);
-  if (isFocused && !hasFocused) setHasFocused(true);
-  const [alignedWeek, setAlignedWeek] = useState<number | null>(null);
-  const listRef = useRef<FlashListRef<number>>(null);
-  const listLoadedRef = useRef(false);
-  const contentWidthRef = useRef(0);
-  const offsetRef = useRef(0);
-  const gestureRef = useRef(false);
+  const [initialWeek, setInitialWeek] = useState(isFocused ? week : null);
+  if (isFocused && initialWeek === null) setInitialWeek(week);
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const pagerRef = useRef<PagerView>(null);
+  const draggingRef = useRef(false);
   const reportedReadyRef = useRef(false);
-  const targetOffset = (week - 1) * width;
-  const isAligned = alignedWeek === week;
+  const isAligned = selectedWeek === week;
 
-  const reportReady = useCallback(() => {
+  const reportReady = () => {
     if (reportedReadyRef.current) return;
     reportedReadyRef.current = true;
     onReady?.();
-  }, [onReady]);
-
-  const syncWeek = useCallback(() => {
-    if (
-      !isFocused ||
-      !listLoadedRef.current ||
-      gestureRef.current ||
-      contentWidthRef.current + 1 < targetOffset + width
-    ) {
-      return;
-    }
-    if (Math.abs(offsetRef.current - targetOffset) <= 1) {
-      setAlignedWeek(week);
-      reportReady();
-      return;
-    }
-    setAlignedWeek(null);
-    listRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
-  }, [isFocused, reportReady, targetOffset, week, width]);
+  };
 
   useLayoutEffect(() => {
-    gestureRef.current = false;
-    syncWeek();
-  }, [isFocused, syncWeek]);
+    draggingRef.current = false;
+    if (isFocused && selectedWeek !== null && selectedWeek !== week) {
+      pagerRef.current?.setPageWithoutAnimation(week - 1);
+    }
+  }, [isFocused, selectedWeek, week]);
 
-  const handleLoad = () => {
-    listLoadedRef.current = true;
-    syncWeek();
-  };
-
-  const handleContentSizeChange = (contentWidth: number) => {
-    contentWidthRef.current = contentWidth;
-    syncWeek();
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offsetRef.current = event.nativeEvent.contentOffset.x;
-    if (!isFocused || !listLoadedRef.current || gestureRef.current) return;
-    if (Math.abs(offsetRef.current - targetOffset) <= 1) {
-      setAlignedWeek(week);
-      reportReady();
+  const handlePageSelected = (event: PagerViewOnPageSelectedEvent) => {
+    const nextWeek = event.nativeEvent.position + 1;
+    const wasDragging = draggingRef.current;
+    draggingRef.current = false;
+    setSelectedWeek(nextWeek);
+    if (nextWeek === week) reportReady();
+    if (isFocused && isAligned && wasDragging && nextWeek !== week) {
+      onWeekChange?.(nextWeek);
     }
   };
-
-  const finishSwipe = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!isFocused || !gestureRef.current) return;
-    gestureRef.current = false;
-    const offset = event.nativeEvent.contentOffset.x;
-    offsetRef.current = offset;
-    const nextWeek = Math.max(
-      1,
-      Math.min(MAX_WEEK, Math.round(offset / width) + 1),
-    );
-    if (Math.abs(offset - (nextWeek - 1) * width) <= 1) {
-      setAlignedWeek(nextWeek);
-    }
-    if (nextWeek !== week) onWeekChange?.(nextWeek);
-    else syncWeek();
-  };
-
-  const handleScrollEndDrag = (
-    event: NativeSyntheticEvent<NativeScrollEvent>,
-  ) => {
-    const { contentOffset, targetContentOffset, velocity } = event.nativeEvent;
-    const nearestPageOffset = Math.round(contentOffset.x / width) * width;
-    if (
-      Math.abs(contentOffset.x - nearestPageOffset) <= 1 &&
-      (targetContentOffset
-        ? Math.abs(targetContentOffset.x - nearestPageOffset) <= 1
-        : velocity?.x === 0)
-    ) {
-      finishSwipe(event);
-    }
-  };
-
-  const renderItem = useCallback(
-    ({ item }: { item: number }) => (
-      <View style={{ width, height }}>{renderPanel(item)}</View>
-    ),
-    [height, renderPanel, width],
-  );
 
   return (
     <>
-      {/* 等课程页可见后再挂载列表，避免在预热时用尚未稳定的布局定位 */}
-      {(isFocused || hasFocused) && (
-        <FlashList
-          ref={listRef}
-          data={WEEK_DATA}
-          renderItem={renderItem}
-          keyExtractor={weekKeyExtractor}
+      {initialWeek !== null && (
+        <PagerView
+          ref={pagerRef}
           style={[styles.fill, { opacity: isAligned ? 1 : 0 }]}
           pointerEvents={isAligned ? "auto" : "none"}
           accessibilityElementsHidden={!isAligned}
           importantForAccessibility={isAligned ? "auto" : "no-hide-descendants"}
-          contentContainerStyle={{ height }}
-          horizontal
-          pagingEnabled
+          initialPage={initialWeek - 1}
           scrollEnabled={isAligned && isFocused && !!onWeekChange}
-          showsHorizontalScrollIndicator={false}
-          contentInsetAdjustmentBehavior="never"
-          onLoad={handleLoad}
-          onContentSizeChange={handleContentSizeChange}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
-          onScrollBeginDrag={() => {
-            gestureRef.current = isAligned && isFocused;
-          }}
-          onScrollEndDrag={handleScrollEndDrag}
-          onMomentumScrollEnd={finishSwipe}
-          drawDistance={isAligned ? width : 0}
-          maintainVisibleContentPosition={PAGER_CONTENT_POSITION}
-          bounces={false}
           overScrollMode="never"
-          decelerationRate="fast"
-        />
+          onPageScrollStateChanged={(event) => {
+            if (event.nativeEvent.pageScrollState === "dragging") {
+              draggingRef.current = isAligned && isFocused;
+            }
+          }}
+          onPageSelected={handlePageSelected}
+        >
+          {WEEK_DATA.map((panelWeek) => (
+            <View key={panelWeek} style={styles.fill} collapsable={false}>
+              {panelWeek === week ||
+              (isAligned && Math.abs(panelWeek - week) === 1)
+                ? renderPanel(panelWeek)
+                : null}
+            </View>
+          ))}
+        </PagerView>
       )}
       {!isAligned && (
         <View style={styles.fill} onLayout={reportReady}>
@@ -982,8 +904,6 @@ export function Schedule({
             <WeekPager
               key={availableWidth}
               week={week}
-              width={availableWidth}
-              height={pagerSize.height}
               renderPanel={renderPanel}
               onWeekChange={onWeekChange}
               onReady={onReady}
