@@ -553,7 +553,7 @@ export default function HomeScreen() {
                     color={isDark ? "#e5e5e5" : "#404040"}
                   />
                   {unreadCount > 0 && (
-                    <View className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-500 dark:border-neutral-900" />
+                    <View className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500 dark:border-neutral-900" />
                   )}
                 </Pressable>
                 <HomeMenu isDark={isDark} />

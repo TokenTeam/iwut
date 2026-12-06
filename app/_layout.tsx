@@ -65,6 +65,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import { useEffect, useRef } from "react";
 import { AppState, Appearance, Platform, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import {
   SafeAreaProvider,
@@ -293,7 +294,7 @@ function RootLayout() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AppBlurTargetProvider>
-        <View
+        <GestureHandlerRootView
           style={{
             flex: 1,
             backgroundColor:
@@ -334,7 +335,7 @@ function RootLayout() {
               <UpdateModal />
             </ThemeProvider>
           </View>
-        </View>
+        </GestureHandlerRootView>
       </AppBlurTargetProvider>
     </SafeAreaProvider>
   );

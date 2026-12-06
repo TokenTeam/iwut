@@ -3,7 +3,7 @@ import { FlashList } from "@shopify/flash-list";
 import { router, Stack } from "expo-router";
 import ChevronDown from "lucide/dist/esm/icons/chevron-down.mjs";
 import ChevronUp from "lucide/dist/esm/icons/chevron-up.mjs";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type AccessibilityActionEvent,
 } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -24,6 +25,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { MorphingIcon } from "@/components/ui/morphing-icon";
+import { SwipeToRead } from "@/components/ui/swipe-to-read";
 import {
   setNotificationsRead,
   useNotifications,
@@ -108,30 +110,35 @@ export default function NotificationsScreen() {
     return () => clearTimeout(timeout);
   }, [undoIds]);
 
-  const markRead = (ids: string[]) => {
-    haptic();
-    setNotificationsRead(ids, true);
-    setUndoIds(ids);
-  };
+  const markRead = useCallback(
+    (ids: string[]) => {
+      haptic();
+      setNotificationsRead(ids, true);
+      setUndoIds(ids);
+    },
+    [haptic],
+  );
 
-  const openNotificationLink = ({ id, url }: AppNotification) => {
+  const markSingleRead = useCallback(
+    (id: string) => markRead([id]),
+    [markRead],
+  );
+
+  const openNotificationLink = ({ url }: AppNotification) => {
     const kind = getNotificationLinkKind(url);
     if (!url || !kind) return;
     haptic();
     if (kind === "internal") {
       router.push(url as never);
-      setNotificationsRead([id], true);
       return;
     }
-    Linking.openURL(url)
-      .then(() => setNotificationsRead([id], true))
-      .catch(() =>
-        Toast.show({
-          type: "error",
-          text1: t("browser.externalOpenFailed"),
-          position: "bottom",
-        }),
-      );
+    Linking.openURL(url).catch(() =>
+      Toast.show({
+        type: "error",
+        text1: t("browser.externalOpenFailed"),
+        position: "bottom",
+      }),
+    );
   };
 
   const undoMarkAll = () => {
@@ -194,7 +201,7 @@ export default function NotificationsScreen() {
                       accessible={false}
                       name="checkmark"
                       size={25}
-                      color={isDark ? "#60a5fa" : "#2563eb"}
+                      color={isDark ? "#4ade80" : "#15803d"}
                     />
                   </Pressable>
                 )
@@ -208,7 +215,10 @@ export default function NotificationsScreen() {
         keyExtractor={(item) =>
           item === READ_SECTION ? READ_SECTION : item.id
         }
-        getItemType={(item) => (item === READ_SECTION ? "section" : "card")}
+        getItemType={(item) => {
+          if (item === READ_SECTION) return "section";
+          return readIds.has(item.id) ? "read" : "unread";
+        }}
         style={styles.list}
         contentContainerStyle={styles.listContent}
         maintainVisibleContentPosition={LIST_CONTENT_POSITION}
@@ -342,48 +352,51 @@ export default function NotificationsScreen() {
             </View>
           );
 
-          const card = (
-            <View className="overflow-hidden rounded-[22px] bg-white dark:bg-neutral-800">
-              {unreadItem ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityHint={t("notifications.markReadHint")}
-                  accessibilityValue={{ text: t("notifications.unread") }}
-                  className="active:bg-neutral-50 dark:active:bg-neutral-700/60"
-                  onPress={() => markRead([item.id])}
-                >
-                  {content}
-                </Pressable>
-              ) : (
-                content
-              )}
-              {linkKind && (
-                <Pressable
-                  accessibilityRole="link"
-                  className="mx-4 min-h-11 flex-row items-center gap-2 border-t border-neutral-100 py-2.5 active:opacity-60 dark:border-neutral-700"
-                  onPress={() => openNotificationLink(item)}
-                >
-                  <Text className="flex-1 text-sm font-medium text-blue-700 dark:text-blue-300">
-                    {linkKind === "external"
-                      ? t("browser.openWeb")
-                      : t("notifications.openLink")}
-                  </Text>
-                  <Ionicons
-                    accessible={false}
-                    name={
-                      linkKind === "external"
-                        ? "open-outline"
-                        : "chevron-forward"
-                    }
-                    size={16}
-                    color={isDark ? "#93c5fd" : "#1d4ed8"}
-                  />
-                </Pressable>
-              )}
+          const markReadLabel = t("notifications.markRead");
+          const readAccessibility = unreadItem
+            ? {
+                accessible: true,
+                accessibilityValue: { text: t("notifications.unread") },
+                accessibilityActions: [
+                  { name: "markRead", label: markReadLabel },
+                ],
+                onAccessibilityAction: ({
+                  nativeEvent,
+                }: AccessibilityActionEvent) => {
+                  if (nativeEvent.actionName === "markRead")
+                    markSingleRead(item.id);
+                },
+              }
+            : {};
+          const card = linkKind ? (
+            <Pressable
+              {...readAccessibility}
+              accessibilityRole="link"
+              className="rounded-[22px] bg-white active:bg-neutral-50 dark:bg-neutral-800 dark:active:bg-neutral-700"
+              onPress={() => openNotificationLink(item)}
+            >
+              {content}
+            </Pressable>
+          ) : (
+            <View
+              {...readAccessibility}
+              className="rounded-[22px] bg-white dark:bg-neutral-800"
+            >
+              {content}
             </View>
           );
 
-          if (unreadItem) return card;
+          if (unreadItem) {
+            return (
+              <SwipeToRead
+                id={item.id}
+                label={markReadLabel}
+                onRead={markSingleRead}
+              >
+                {card}
+              </SwipeToRead>
+            );
+          }
 
           return (
             <Animated.View
