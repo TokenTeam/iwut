@@ -24,6 +24,7 @@ import Toast from "react-native-toast-message";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
+import { TabBackground } from "@/components/layout/tab-background";
 import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { SwipeToRead } from "@/components/ui/swipe-to-read";
 import {
@@ -47,6 +48,8 @@ const READ_SECTION = "_read-section";
 const READ_FADE_IN_DELAY_MS = 50;
 const READ_FADE_IN_MS = 170;
 const READ_FADE_OUT_MS = 100;
+const CARD_CLASS =
+  "rounded-[22px] border border-neutral-200/70 bg-neutral-50 dark:border-neutral-700/50 dark:bg-neutral-800";
 const styles = StyleSheet.create({
   list: { flex: 1, minHeight: 0 },
   listContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
@@ -183,7 +186,7 @@ export default function NotificationsScreen() {
   };
 
   return (
-    <StackScreenContent className="bg-neutral-100 dark:bg-neutral-900">
+    <StackScreenContent background={<TabBackground windowAnchor="bottom" />}>
       <Stack.Screen
         options={{
           title: t("notifications.title"),
@@ -372,16 +375,13 @@ export default function NotificationsScreen() {
             <Pressable
               {...readAccessibility}
               accessibilityRole="link"
-              className="rounded-[22px] bg-white active:bg-neutral-50 dark:bg-neutral-800 dark:active:bg-neutral-700"
+              className={`${CARD_CLASS} active:bg-neutral-100 dark:active:bg-neutral-700`}
               onPress={() => openNotificationLink(item)}
             >
               {content}
             </Pressable>
           ) : (
-            <View
-              {...readAccessibility}
-              className="rounded-[22px] bg-white dark:bg-neutral-800"
-            >
+            <View {...readAccessibility} className={CARD_CLASS}>
               {content}
             </View>
           );

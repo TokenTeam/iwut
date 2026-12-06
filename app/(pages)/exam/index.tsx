@@ -17,6 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
+import { TabBackground } from "@/components/layout/tab-background";
 import { getDayLabels } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
@@ -225,7 +226,7 @@ const ExamCard = memo(function ExamCard({
   const timeRange = `${exam.startTime}-${exam.endTime}`;
   const timeText = date?.weekday ? `${date.weekday} ${timeRange}` : timeRange;
   return (
-    <View className="flex-row gap-3 rounded-2xl bg-white p-4 dark:bg-neutral-800">
+    <View className="flex-row gap-3 rounded-2xl border border-neutral-200/70 bg-white p-4 dark:border-neutral-700/50 dark:bg-neutral-800">
       <DateBadge parts={date} accent={accent} soft={soft} />
       <View className="flex-1">
         <View className="flex-row items-start gap-2">
@@ -292,7 +293,7 @@ const NotArrangedCard = memo(function NotArrangedCard({
   t: ReturnType<typeof useT>;
 }) {
   return (
-    <View className="flex-row items-center gap-3 rounded-2xl bg-white p-4 dark:bg-neutral-800">
+    <View className="flex-row items-center gap-3 rounded-2xl border border-neutral-200/70 bg-white p-4 dark:border-neutral-700/50 dark:bg-neutral-800">
       <View
         className="h-11 w-11 items-center justify-center rounded-2xl"
         style={{ backgroundColor: isDark ? "#3d2f10" : "#fef3c7" }}
@@ -508,11 +509,11 @@ function ExamResults({ studentId }: { studentId: string }) {
   const importTime = formatImportTime(importedAt);
 
   return (
-    <StackScreenContent className="bg-neutral-100 dark:bg-neutral-900">
+    <StackScreenContent background={<TabBackground windowAnchor="bottom" />}>
       <Stack.Screen options={{ title: t("exam.title") }} />
 
       <View className="px-4 pt-4" style={{ flexShrink: 0 }}>
-        <View className="mb-4 rounded-2xl bg-white p-4 dark:bg-neutral-800">
+        <View className="mb-4 rounded-2xl border border-neutral-200/70 bg-white p-4 dark:border-neutral-700/50 dark:bg-neutral-800">
           <View className="flex-row items-center gap-3">
             <View
               className="h-12 w-12 items-center justify-center rounded-2xl"
@@ -761,7 +762,7 @@ function EmptyState({
   isDark: boolean;
 }) {
   return (
-    <View className="min-h-[220px] items-center justify-center gap-3 rounded-2xl bg-white px-8 py-12 dark:bg-neutral-800">
+    <View className="min-h-[220px] items-center justify-center gap-3 rounded-2xl border border-neutral-200/70 bg-white px-8 py-12 dark:border-neutral-700/50 dark:bg-neutral-800">
       <View className="h-14 w-14 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-700/60">
         <Ionicons
           name={icon}

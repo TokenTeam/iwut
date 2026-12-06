@@ -1,12 +1,25 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSegments } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { DEFAULT_SCHEDULE_VISUAL, useScheduleStore } from "@/store/schedule";
 
-export function TabBackground() {
+const styles = StyleSheet.create({
+  clip: { overflow: "hidden" },
+  canvas: { position: "absolute", left: 0, right: 0 },
+});
+
+export function TabBackground({
+  windowAnchor = "top",
+}: {
+  windowAnchor?: "top" | "bottom";
+}) {
   const segments = useSegments();
   const backgroundImageUri = useScheduleStore((s) => s.backgroundImageUri);
   const backgroundImageOpacity = useScheduleStore(
@@ -17,6 +30,7 @@ export function TabBackground() {
   );
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useSafeAreaFrame();
   const isCourseTab = segments[0] === "(tabs)" && segments.at(1) === "course";
 
   if (!backgroundImageUri) return null;
@@ -30,37 +44,32 @@ export function TabBackground() {
     : DEFAULT_SCHEDULE_VISUAL.backgroundImageBlurRadius;
 
   return (
-    <>
-      <Image
-        pointerEvents="none"
-        source={{ uri: backgroundImageUri }}
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
+      <View
         style={{
           position: "absolute",
-          top: 0,
           left: 0,
-          right: 0,
-          bottom: 0,
-          opacity,
+          width: windowWidth,
+          height: windowHeight,
+          [windowAnchor]: 0,
         }}
-        contentFit="cover"
-        blurRadius={blurRadius}
-      />
-      <LinearGradient
-        colors={[
-          `rgba(${scrimColor},0.85)`,
-          `rgba(${scrimColor},0.35)`,
-          `rgba(${scrimColor},0)`,
-        ]}
-        locations={[0, 0.55, 1]}
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: insets.top + 150,
-        }}
-      />
-    </>
+      >
+        <Image
+          source={{ uri: backgroundImageUri }}
+          style={[StyleSheet.absoluteFill, { opacity }]}
+          contentFit="cover"
+          blurRadius={blurRadius}
+        />
+        <LinearGradient
+          colors={[
+            `rgba(${scrimColor},0.85)`,
+            `rgba(${scrimColor},0.35)`,
+            `rgba(${scrimColor},0)`,
+          ]}
+          locations={[0, 0.55, 1]}
+          style={[styles.canvas, { top: 0, height: insets.top + 150 }]}
+        />
+      </View>
+    </View>
   );
 }
