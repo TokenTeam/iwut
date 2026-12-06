@@ -13,23 +13,11 @@ import {
 } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 
+import { ANNOUNCEMENT_STYLES } from "@/constants/announcement";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useT } from "@/lib/i18n";
-import type { Announcement, AnnouncementType } from "@/services/announcements";
+import type { Announcement } from "@/services/announcements";
 import { useAnnouncementStore } from "@/store/announcements";
-
-const TYPE_STYLES: Record<
-  AnnouncementType,
-  {
-    icon: React.ComponentProps<typeof Ionicons>["name"];
-    color: string;
-  }
-> = {
-  info: { icon: "information-circle-outline", color: "#3b82f6" },
-  warning: { icon: "warning-outline", color: "#ca8a04" },
-  event: { icon: "megaphone-outline", color: "#10b981" },
-  maintenance: { icon: "construct-outline", color: "#737373" },
-};
 
 const AUTO_INTERVAL_MS = 5000;
 const RESUME_DELAY_MS = 10000;
@@ -149,9 +137,10 @@ function AnnouncementCard({
   const router = useRouter();
   const haptic = useHaptics();
   const dismiss = useAnnouncementStore((s) => s.dismiss);
+  const setRead = useAnnouncementStore((s) => s.setRead);
   const [expanded, setExpanded] = useState(false);
 
-  const typeStyle = TYPE_STYLES[announcement.type];
+  const typeStyle = ANNOUNCEMENT_STYLES[announcement.type];
   const hasBody = !!announcement.body;
   const hasLink = announcement.link !== null;
 
@@ -166,14 +155,18 @@ function AnnouncementCard({
     haptic();
     if (link.kind === "internal") {
       router.push(link.url as never);
+      setRead([announcement.id], true);
     } else {
-      Linking.openURL(link.url).catch(() => {});
+      Linking.openURL(link.url)
+        .then(() => setRead([announcement.id], true))
+        .catch(() => {});
     }
   };
 
   const handleCardPress = () => {
     if (hasBody) {
       haptic();
+      if (!expanded) setRead([announcement.id], true);
       setExpanded((v) => !v);
     } else if (hasLink) {
       triggerLink();

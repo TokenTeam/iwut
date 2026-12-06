@@ -647,6 +647,23 @@
   "announcement": {
     "viewDetail": "查看详情"
   },
+  "notifications": {
+    "title": "通知",
+    "unread": "未读",
+    "unreadCount": "{n} 条未读通知",
+    "readCount": "{n} 条已读通知",
+    "expandRead": "展开已读通知",
+    "collapseRead": "收起已读通知",
+    "markReadHint": "标为已读并移到已读分组",
+    "markAllRead": "全部标为已读",
+    "markAllReadHint": "将所有未读通知移到已读分组",
+    "markedAllRead": "已将通知标为已读",
+    "undo": "撤销",
+    "empty": "暂无通知",
+    "loadFailed": "暂时无法获取通知",
+    "retry": "重试",
+    "openLink": "打开链接"
+  },
   "browser": {
     "openWeb": "打开网页",
     "externalOpenFailed": "无法打开该链接",

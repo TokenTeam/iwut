@@ -647,6 +647,23 @@
   "announcement": {
     "viewDetail": "View details"
   },
+  "notifications": {
+    "title": "Notifications",
+    "unread": "Unread",
+    "unreadCount": "Unread notifications: {n}",
+    "readCount": "Read notifications: {n}",
+    "expandRead": "Show read notifications",
+    "collapseRead": "Hide read notifications",
+    "markReadHint": "Marks this notification as read and moves it to the read section",
+    "markAllRead": "Mark all as read",
+    "markAllReadHint": "Moves unread notifications to the read section",
+    "markedAllRead": "Notifications marked as read",
+    "undo": "Undo",
+    "empty": "No notifications",
+    "loadFailed": "Couldn't load notifications",
+    "retry": "Try again",
+    "openLink": "Open link"
+  },
   "browser": {
     "openWeb": "Open URL",
     "externalOpenFailed": "Can't open this link",

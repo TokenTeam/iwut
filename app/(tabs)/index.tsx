@@ -20,6 +20,10 @@ import { TabBackground } from "@/components/layout/tab-background";
 import { CourseShareSheet } from "@/components/share/course-share-sheet";
 import { AnnouncementBanner } from "@/components/ui/announcement-banner";
 import { getDayLabels } from "@/constants/weekdays";
+import {
+  useActiveAnnouncements,
+  useNotifications,
+} from "@/hooks/use-announcements";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
@@ -41,7 +45,7 @@ import {
   isVacation,
 } from "@/lib/date";
 import { useT, type TKey } from "@/lib/i18n";
-import { filterActiveAnnouncements } from "@/services/announcements";
+import { getBannerAnnouncements } from "@/services/announcements";
 import {
   formatCourseTimeRange,
   getCourseEndMin,
@@ -209,15 +213,18 @@ export default function HomeScreen() {
   const colorPalette = useScheduleStore((s) => s.colorPalette);
   const courseColorOverrides = useScheduleStore((s) => s.courseColorOverrides);
   const hasBgImage = useScheduleStore((s) => !!s.backgroundImageUri);
-  const announcements = useAnnouncementStore((s) => s.announcements);
+  const nowMs = useMinuteNow();
+  const activeAnnouncements = useActiveAnnouncements(nowMs);
   const dismissedIds = useAnnouncementStore((s) => s.dismissedIds);
-
-  const activeAnnouncements = useMemo(
-    () => filterActiveAnnouncements(announcements, dismissedIds),
-    [announcements, dismissedIds],
+  const { notifications, readAnnouncements } = useNotifications(nowMs);
+  const unreadCount = notifications.filter(
+    ({ id }) => !Object.hasOwn(readAnnouncements, id),
+  ).length;
+  const bannerAnnouncements = useMemo(
+    () => getBannerAnnouncements(activeAnnouncements, dismissedIds),
+    [activeAnnouncements, dismissedIds],
   );
 
-  const nowMs = useMinuteNow();
   const nextExam = useMemo(
     () =>
       exams
@@ -523,7 +530,36 @@ export default function HomeScreen() {
               >
                 {greeting.title}
               </Text>
-              <HomeMenu isDark={isDark} />
+              <View className="ml-2 flex-row items-center gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("notifications.title")}
+                  accessibilityValue={
+                    unreadCount > 0
+                      ? {
+                          text: t("notifications.unreadCount", {
+                            n: unreadCount,
+                          }),
+                        }
+                      : undefined
+                  }
+                  className="h-11 w-11 items-center justify-center active:opacity-60"
+                  onPress={() => {
+                    haptic();
+                    router.push("/notifications");
+                  }}
+                >
+                  <Ionicons
+                    name="notifications-outline"
+                    size={25}
+                    color={isDark ? "#e5e5e5" : "#404040"}
+                  />
+                  {unreadCount > 0 && (
+                    <View className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-500 dark:border-neutral-900" />
+                  )}
+                </Pressable>
+                <HomeMenu isDark={isDark} />
+              </View>
             </View>
             <Text
               className={`mt-1.5 text-base ${
@@ -547,7 +583,7 @@ export default function HomeScreen() {
           </View>
 
           <AnnouncementBanner
-            announcements={activeAnnouncements}
+            announcements={bannerAnnouncements}
             isDark={isDark}
           />
 

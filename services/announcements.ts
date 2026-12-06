@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 
 import { CONFIG_REPO_CDN } from "@/constants/api";
 import { isNetworkAvailable } from "@/lib/network";
+import type { AppNotification } from "@/lib/notifications";
 import { compareVersions } from "@/lib/version";
 
 export type AnnouncementType = "info" | "warning" | "event" | "maintenance";
@@ -43,6 +44,17 @@ const VALID_PLATFORMS: ReadonlySet<AnnouncementPlatform> = new Set([
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const VERSION_PATTERN = /^\d+(\.\d+){0,2}$/;
 const MAX_RENDERED = 5;
+
+export function toAppNotification(announcement: Announcement): AppNotification {
+  return {
+    id: announcement.id,
+    title: announcement.title,
+    body: announcement.body ?? undefined,
+    url: announcement.link?.url,
+    startAt: announcement.startAt ?? undefined,
+    endAt: announcement.endAt ?? undefined,
+  };
+}
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -165,27 +177,20 @@ export async function fetchAnnouncements(): Promise<Announcement[] | null> {
   }
 }
 
-export function filterActiveAnnouncements(
+export function getActiveAnnouncements(
   announcements: Announcement[],
-  dismissedIds: readonly string[],
-  now: Date = new Date(),
+  nowMs = Date.now(),
 ): Announcement[] {
   const appVersion = Application.nativeApplicationVersion ?? "0.0.0";
   const platform = Platform.OS as AnnouncementPlatform;
-  const dismissed = new Set(dismissedIds);
-  const nowMs = now.getTime();
 
   return announcements
     .filter((a) => {
-      if (dismissed.has(a.id)) return false;
       if (a.startAt) {
         const t = Date.parse(a.startAt);
         if (Number.isFinite(t) && nowMs < t) return false;
       }
-      if (a.endAt) {
-        const t = Date.parse(a.endAt);
-        if (Number.isFinite(t) && nowMs > t) return false;
-      }
+      if (a.endAt && nowMs >= Date.parse(a.endAt)) return false;
       if (a.minVersion && compareVersions(appVersion, a.minVersion) < 0) {
         return false;
       }
@@ -195,6 +200,15 @@ export function filterActiveAnnouncements(
       if (a.platforms && !a.platforms.includes(platform)) return false;
       return true;
     })
-    .sort((a, b) => b.priority - a.priority)
+    .sort((a, b) => b.priority - a.priority);
+}
+
+export function getBannerAnnouncements(
+  activeAnnouncements: Announcement[],
+  dismissedIds: readonly string[],
+): Announcement[] {
+  const dismissed = new Set(dismissedIds);
+  return activeAnnouncements
+    .filter(({ id }) => !dismissed.has(id))
     .slice(0, MAX_RENDERED);
 }
