@@ -10,9 +10,10 @@ import type { WebView, WebViewMessageEvent } from "react-native-webview";
 
 import { SmsPrompt } from "@/components/ui/sms-prompt";
 import { t } from "@/lib/i18n";
+import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
 import { useUserBindStore } from "@/store/user-bind";
 
-const LOGIN_URL_PATTERN = "zhlgd.whut.edu.cn/tpass/login";
+const LOGIN_URL_PREFIX = "https://zhlgd.whut.edu.cn/tpass/login";
 
 function buildAgentScript(username: string, password: string) {
   const u = JSON.stringify(username);
@@ -176,7 +177,7 @@ export function useZhlgdAutoLogin(
   const onLoadEnd = useCallback(
     (e: { nativeEvent: { url: string } }) => {
       const url = e.nativeEvent.url;
-      if (!url.includes(LOGIN_URL_PATTERN)) {
+      if (!url.startsWith(LOGIN_URL_PREFIX)) {
         currentLoginUrl.current = "";
         setSms((s) => (s.visible ? INITIAL_SMS : s));
         setCode("");
@@ -201,9 +202,13 @@ export function useZhlgdAutoLogin(
       } catch {
         return false;
       }
-      if (!msg) return false;
+      if (
+        !msg ||
+        !currentLoginUrl.current ||
+        !isWebViewMessageFromPage(e.nativeEvent.url, LOGIN_URL_PREFIX)
+      )
+        return false;
       if (msg.type === "zhlgd_password_error") {
-        if (!e.nativeEvent.url.includes(LOGIN_URL_PATTERN)) return false;
         if (passwordRejected.current) return true;
         passwordRejected.current = true;
         creds.current = null;
@@ -221,7 +226,6 @@ export function useZhlgdAutoLogin(
         return true;
       }
       if (msg.type !== "zhlgd_sms_required") return false;
-      if (!e.nativeEvent.url.includes(LOGIN_URL_PATTERN)) return false;
       if (passwordRejected.current) return true;
       if (silent) {
         webviewRef.current?.injectJavaScript(

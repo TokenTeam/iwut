@@ -16,6 +16,9 @@ export function AcademicSyncSetting({
   const enabled = useSettingsStore((s) => s.autoRefreshCourses);
   const setEnabled = useSettingsStore((s) => s.setAutoRefreshCourses);
   const lastSyncAt = useCourseStore((s) => s.lastAutoRefreshSuccessAt);
+  const hasManualCourses = useCourseStore((s) =>
+    s.courses.some((course) => course.source === "manual"),
+  );
   const [confirmVisible, setConfirmVisible] = useState(false);
   const lastSyncDate = useMemo(
     () =>
@@ -32,7 +35,7 @@ export function AcademicSyncSetting({
     [showLastSync, lastSyncAt],
   );
 
-  const handleChange = (value: boolean, conflictConfirmed = false) => {
+  const handleChange = (value: boolean, confirmed = false) => {
     const user = useUserBindStore.getState();
     if (value && !user.isBound) {
       Toast.show({
@@ -43,7 +46,7 @@ export function AcademicSyncSetting({
       });
       return;
     }
-    const { importOrigin, courses } = useCourseStore.getState();
+    const { importOrigin } = useCourseStore.getState();
     if (value && importOrigin?.studentId !== user.studentId) {
       Toast.show({
         type: "info",
@@ -52,11 +55,7 @@ export function AcademicSyncSetting({
       });
       return;
     }
-    if (
-      value &&
-      !conflictConfirmed &&
-      courses.some((course) => course.source === "manual")
-    ) {
+    if (value && !confirmed) {
       setConfirmVisible(true);
       return;
     }
@@ -90,7 +89,11 @@ export function AcademicSyncSetting({
         visible={confirmVisible}
         onClose={() => setConfirmVisible(false)}
         title={t("calendarSet.academicSync")}
-        description={t("calendarSet.autoRefreshConflictWarning")}
+        description={`${t("calendarSet.autoRefreshDataUsageWarning")}${
+          hasManualCourses
+            ? `\n\n${t("calendarSet.autoRefreshConflictWarning")}`
+            : ""
+        }`}
         onConfirm={() => {
           setConfirmVisible(false);
           handleChange(true, true);

@@ -29,6 +29,7 @@ import {
   usePagerPosition,
 } from "@/hooks/use-pager-position";
 import { useTabViewport } from "@/hooks/use-tab-viewport";
+import { isBachelorAccount } from "@/lib/bachelor-account";
 import { buildColorMap, getCourseColor } from "@/lib/course-colors";
 import {
   getCurrentDayOfWeek,
@@ -46,7 +47,6 @@ import {
   getCourseEndMin,
   getCourseStartMin,
 } from "@/services/course-time";
-import { isExamInTerm, shouldClearExamDataForTerm } from "@/services/exam-term";
 import { useAnnouncementStore } from "@/store/announcements";
 import type { Course } from "@/store/course";
 import { useCourseStore } from "@/store/course";
@@ -54,6 +54,7 @@ import type { Exam } from "@/store/exam";
 import { useExamStore } from "@/store/exam";
 import { useScheduleStore } from "@/store/schedule";
 import { useStartupStore } from "@/store/startup";
+import { useUserBindStore } from "@/store/user-bind";
 
 type GreetingSlot = {
   start: number;
@@ -141,6 +142,7 @@ function CourseSeparator() {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const NO_EXAMS: Exam[] = [];
 const HOME_EXAM_LOOKAHEAD_MS = 14 * DAY_MS;
 
 type Countdown = { kind: "start" | "end"; mins: number };
@@ -198,9 +200,12 @@ export default function HomeScreen() {
   const haptic = useHaptics();
   const courses = useCourseStore((s) => s.courses);
   const termStart = useCourseStore((s) => s.termStart);
-  const exams = useExamStore((s) => s.exams);
-  const examTerm = useExamStore((s) => s.term);
-  const clearExamData = useExamStore((s) => s.clearExamData);
+  const examStudentId = useUserBindStore((user) =>
+    isBachelorAccount(user) ? user.studentId : "",
+  );
+  const exams = useExamStore((s) =>
+    examStudentId && s.studentId === examStudentId ? s.exams : NO_EXAMS,
+  );
   const colorPalette = useScheduleStore((s) => s.colorPalette);
   const courseColorOverrides = useScheduleStore((s) => s.courseColorOverrides);
   const hasBgImage = useScheduleStore((s) => !!s.backgroundImageUri);
@@ -213,23 +218,10 @@ export default function HomeScreen() {
   );
 
   const nowMs = useMinuteNow();
-  useEffect(() => {
-    if (
-      shouldClearExamDataForTerm({
-        term: examTerm,
-        exams,
-        termStart,
-      })
-    ) {
-      clearExamData();
-    }
-  }, [clearExamData, examTerm, exams, termStart]);
-
   const nextExam = useMemo(
     () =>
       exams
         .filter((exam) => {
-          if (!isExamInTerm(exam, termStart)) return false;
           const startMs = Date.parse(exam.startAt);
           const endMs = Date.parse(exam.endAt);
           if (!Number.isNaN(endMs) && endMs < nowMs) return false;
@@ -238,7 +230,7 @@ export default function HomeScreen() {
         })
         .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))[0] ??
       null,
-    [exams, nowMs, termStart],
+    [exams, nowMs],
   );
 
   const greetingSlot = getGreetingSlot(nowMs);

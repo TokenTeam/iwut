@@ -373,6 +373,7 @@
     "academicSync": "教务系统同步",
     "neverSynced": "暂未同步",
     "autoRefreshNeedsImport": "请先手动导入一次课表",
+    "autoRefreshDataUsageWarning": "开启后，应用会自动从教务系统获取数据，可能增加流量消耗。",
     "autoRefreshConflictWarning": "已有手动添加的课程，开启同步后可能发生课程冲突，是否继续？",
     "courseManage": "课程管理",
     "exportCourses": "导出课程数据",

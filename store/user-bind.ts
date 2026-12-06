@@ -1,10 +1,15 @@
-import CookieManager from "@preeternal/react-native-cookie-manager";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { zustandStorage } from "@/lib/storage";
+import {
+  clearCourseImportSession,
+  waitForAcademicSession,
+} from "@/services/course-import/session-cleanup";
 import { useCourseStore } from "@/store/course";
+import { useExamStore } from "@/store/exam";
+import { useGradeStore } from "@/store/grade";
 
 interface UserBindStore {
   isBound: boolean;
@@ -60,8 +65,6 @@ export const useUserBindStore = create<UserBindStore>()(
 
       unbind: async () => {
         useCourseStore.getState().clearImportOrigin();
-        await SecureStore.deleteItemAsync("zhlgd_password");
-        await CookieManager.clearAll(true);
         set({
           isBound: false,
           studentId: "",
@@ -70,6 +73,13 @@ export const useUserBindStore = create<UserBindStore>()(
           college: "",
           eduLevel: "",
         });
+        useGradeStore.getState().clearGrades();
+        useExamStore.getState().clearExamData();
+        void waitForAcademicSession();
+        await Promise.all([
+          SecureStore.deleteItemAsync("zhlgd_password"),
+          clearCourseImportSession(),
+        ]);
       },
 
       getCredentials: async () => {

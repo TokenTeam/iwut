@@ -22,10 +22,13 @@ function jsString(s: string): string {
   return JSON.stringify(s);
 }
 
-export function buildBachelorFetchScript(messages: {
-  fetchUserFailed: string;
-  noTermData: string;
-}): string {
+export function buildBachelorFetchScript(
+  messages: {
+    fetchUserFailed: string;
+    noTermData: string;
+  },
+  studentId?: string,
+): string {
   return `(async function() {
   var log = function(s){ window.ReactNativeWebView.postMessage(JSON.stringify({type:'debug', message:s})); };
   try {
@@ -42,7 +45,11 @@ export function buildBachelorFetchScript(messages: {
     var term = (ud.welcomeInfo && ud.welcomeInfo.xnxqdm) || '';
     log('user=' + xh + ' term=' + term);
     if (!xh || !term) {
-      window.ReactNativeWebView.postMessage(JSON.stringify({type:'error', code:'PAGE_DATA_MISSING', message:${jsString(messages.fetchUserFailed)}}));
+      window.ReactNativeWebView.postMessage(JSON.stringify({type:'error', source:'course', code:'PAGE_DATA_MISSING', message:${jsString(messages.fetchUserFailed)}}));
+      return;
+    }
+    if (${JSON.stringify(studentId ?? "")} && String(xh).trim() !== ${JSON.stringify(studentId ?? "")}) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({type:'error', source:'course', code:'SESSION_UNVERIFIED', message:${jsString(messages.fetchUserFailed)}}));
       return;
     }
     var resp = await fetch('/jwapp/sys/kcbcxby/modules/xskcb/cxxskcb.do', {
@@ -59,7 +66,7 @@ export function buildBachelorFetchScript(messages: {
     var data = JSON.parse(text);
     var rows = data.datas && data.datas.cxxskcb && data.datas.cxxskcb.rows;
     if (!rows || !rows.length) {
-      window.ReactNativeWebView.postMessage(JSON.stringify({type:'error', code:'NO_TERM_DATA', message:${jsString(messages.noTermData)}.replace('{term}', term)}));
+      window.ReactNativeWebView.postMessage(JSON.stringify({type:'error', source:'course', code:'NO_TERM_DATA', message:${jsString(messages.noTermData)}.replace('{term}', term)}));
       return;
     }
     var courses = [];
@@ -91,7 +98,7 @@ export function buildBachelorFetchScript(messages: {
   } catch(e) {
     var networkFailure = e && e.name === 'TypeError' && e.message === 'Failed to fetch';
     window.ReactNativeWebView.postMessage(JSON.stringify({
-      type:'error',
+      type:'error', source:'course',
       code: networkFailure ? 'NETWORK_FAILURE' : 'SCRIPT_FAILURE',
       message: (e && e.message) ? String(e.message) : '',
       name: (e && e.name) ? String(e.name) : '',

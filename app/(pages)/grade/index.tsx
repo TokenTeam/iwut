@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, Stack } from "expo-router";
+import { Redirect, router, Stack } from "expo-router";
 import ChevronDown from "lucide/dist/esm/icons/chevron-down.mjs";
 import ChevronUp from "lucide/dist/esm/icons/chevron-up.mjs";
 import { useMemo, useState } from "react";
@@ -10,9 +10,12 @@ import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
+import { isBachelorAccount } from "@/lib/bachelor-account";
 import { useT } from "@/lib/i18n";
-import type { Grade } from "@/store/grade";
-import { useGradeStore } from "@/store/grade";
+import { type Grade, useGradeStore } from "@/store/grade";
+import { useUserBindStore } from "@/store/user-bind";
+
+const NO_GRADES: Grade[] = [];
 
 function finiteNumber(value: string): number | null {
   if (!value.trim()) return null;
@@ -334,12 +337,24 @@ function TermPicker({
 }
 
 export default function GradeScreen() {
+  const studentId = useUserBindStore((user) =>
+    isBachelorAccount(user) ? user.studentId : "",
+  );
+  if (!studentId) return <Redirect href="/" />;
+  return <GradeResults key={studentId} studentId={studentId} />;
+}
+
+function GradeResults({ studentId }: { studentId: string }) {
   useMarkRouteInteractive();
   const t = useT();
   const haptic = useHaptics();
   const isDark = useColorScheme() === "dark";
-  const grades = useGradeStore((state) => state.grades);
-  const syncedAt = useGradeStore((state) => state.syncedAt);
+  const grades = useGradeStore((state) =>
+    state.studentId === studentId ? state.grades : NO_GRADES,
+  );
+  const syncedAt = useGradeStore((state) =>
+    state.studentId === studentId ? state.syncedAt : "",
+  );
   const [selectedTerm, setSelectedTerm] = useState<string | null>(null);
   const [termPickerVisible, setTermPickerVisible] = useState(false);
   const hasSynced = Boolean(syncedAt);

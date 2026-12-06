@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, Stack } from "expo-router";
+import { Redirect, router, Stack } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   Pressable,
@@ -26,13 +26,20 @@ import {
   AnimatedPagerView,
   usePagerPosition,
 } from "@/hooks/use-pager-position";
+import { isBachelorAccount } from "@/lib/bachelor-account";
 import { type TKey, useT } from "@/lib/i18n";
 import { getExamStatus } from "@/services/exam-status";
-import { isExamInTerm, shouldClearExamDataForTerm } from "@/services/exam-term";
-import { useCourseStore } from "@/store/course";
-import type { Exam, ExamStatus, NotArrangedExamCourse } from "@/store/exam";
-import { useExamStore } from "@/store/exam";
+import {
+  type Exam,
+  type ExamStatus,
+  type NotArrangedExamCourse,
+  useExamStore,
+} from "@/store/exam";
 import { useSettingsStore } from "@/store/settings";
+import { useUserBindStore } from "@/store/user-bind";
+
+const NO_EXAMS: Exam[] = [];
+const NO_PENDING_EXAMS: NotArrangedExamCourse[] = [];
 
 type ExamTab = "upcoming" | "finished" | "notArranged";
 
@@ -415,36 +422,38 @@ function SegmentedTabs({
 }
 
 export default function ExamScreen() {
+  const studentId = useUserBindStore((user) =>
+    isBachelorAccount(user) ? user.studentId : "",
+  );
+  if (!studentId) return <Redirect href="/" />;
+  return <ExamResults key={studentId} studentId={studentId} />;
+}
+
+function ExamResults({ studentId }: { studentId: string }) {
   useMarkRouteInteractive();
   const t = useT();
   const haptic = useHaptics();
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
-  const exams = useExamStore((s) => s.exams);
-  const notArranged = useExamStore((s) => s.notArranged);
-  const term = useExamStore((s) => s.term);
-  const importedAt = useExamStore((s) => s.importedAt);
-  const clearExamData = useExamStore((s) => s.clearExamData);
-  const termStart = useCourseStore((s) => s.termStart);
+  const exams = useExamStore((s) =>
+    s.studentId === studentId ? s.exams : NO_EXAMS,
+  );
+  const notArranged = useExamStore((s) =>
+    s.studentId === studentId ? s.notArranged : NO_PENDING_EXAMS,
+  );
+  const term = useExamStore((s) => (s.studentId === studentId ? s.term : ""));
+  const importedAt = useExamStore((s) =>
+    s.studentId === studentId ? s.importedAt : "",
+  );
   const examReminder = useSettingsStore((s) => s.examReminder);
   const [tab, setTab] = useState<ExamTab>("upcoming");
 
   const nowMs = useMinuteNow();
-  useEffect(() => {
-    if (shouldClearExamDataForTerm({ term, exams, termStart })) {
-      clearExamData();
-    }
-  }, [clearExamData, exams, term, termStart]);
-
-  const currentTermExams = useMemo(
-    () => exams.filter((exam) => isExamInTerm(exam, termStart)),
-    [exams, termStart],
-  );
   const { upcoming, finished } = useMemo(() => {
     const upcoming: { exam: Exam; status: ExamStatus }[] = [];
     const finished: Exam[] = [];
 
-    for (const exam of currentTermExams) {
+    for (const exam of exams) {
       const status = getExamStatus(exam, nowMs);
       if (status === "finished") finished.push(exam);
       else upcoming.push({ exam, status });
@@ -455,7 +464,7 @@ export default function ExamScreen() {
     );
     finished.sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt));
     return { upcoming, finished };
-  }, [currentTermExams, nowMs]);
+  }, [exams, nowMs]);
 
   const counts: Record<ExamTab, number> = {
     upcoming: upcoming.length,
@@ -494,7 +503,7 @@ export default function ExamScreen() {
     [haptic],
   );
 
-  const hasAnyData = currentTermExams.length > 0 || notArranged.length > 0;
+  const hasAnyData = exams.length > 0 || notArranged.length > 0;
   const hasImported = Boolean(importedAt);
   const importTime = formatImportTime(importedAt);
 
@@ -521,7 +530,7 @@ export default function ExamScreen() {
               </Text>
               <Text className="mt-0.5 text-[13px] text-neutral-400 dark:text-neutral-500">
                 {importedAt
-                  ? t("exam.importedCount", { n: currentTermExams.length })
+                  ? t("exam.importedCount", { n: exams.length })
                   : t("exam.notImported")}
               </Text>
             </View>

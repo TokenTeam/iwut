@@ -23,10 +23,11 @@ export function getCourseImportPage(type: BaseImportType) {
 export function buildCourseFetchScript(
   type: BaseImportType,
   messages: { fetchUserFailed: string; noTermData: string },
+  studentId?: string,
 ) {
   return type === "master"
-    ? buildMasterFetchScript(messages)
-    : buildBachelorFetchScript(messages);
+    ? buildMasterFetchScript(messages, studentId)
+    : buildBachelorFetchScript(messages, studentId);
 }
 
 export function normalizeCourseImportMessage(

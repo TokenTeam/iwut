@@ -3,7 +3,28 @@ import { Platform } from "react-native";
 
 import { reportError } from "@/lib/report";
 
-export async function clearCourseImportSession(): Promise<void> {
+let cleanup: Promise<void> | undefined;
+let stopAutoRefresh: (() => Promise<void>) | undefined;
+
+export function registerAcademicAutoRefresh(stop: () => Promise<void>) {
+  stopAutoRefresh = stop;
+  return () => {
+    if (stopAutoRefresh === stop) stopAutoRefresh = undefined;
+  };
+}
+
+export function waitForAcademicSession(): Promise<void> {
+  return stopAutoRefresh?.() ?? cleanup ?? Promise.resolve();
+}
+
+export function clearCourseImportSession(): Promise<void> {
+  cleanup ??= clearCookies().finally(() => {
+    cleanup = undefined;
+  });
+  return cleanup;
+}
+
+async function clearCookies(): Promise<void> {
   const stores = Platform.OS === "ios" ? [true, false] : [true];
   await Promise.all(
     stores.map(async (useWebKit) => {

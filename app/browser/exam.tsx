@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router";
+import { Redirect, router, Stack } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
@@ -19,8 +19,10 @@ import type {
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { IS_DEV } from "@/constants/is-dev";
+import { useAcademicManualSession } from "@/hooks/use-academic-manual-session";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useZhlgdAutoLogin } from "@/hooks/use-zhlgd-autologin";
+import { isBachelorAccount } from "@/lib/bachelor-account";
 import { t as translate, useT } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/report";
@@ -29,6 +31,8 @@ import {
   WebViewHttpStatusError,
   WebViewLoadError,
 } from "@/lib/webview-error";
+import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
+import { withBachelorSession } from "@/services/academic-session";
 import {
   buildExamFetchScript,
   EXAM_APP_PREFIX,
@@ -37,25 +41,41 @@ import {
   normalizeExamRowsMessage,
 } from "@/services/exam-import";
 import { useExamStore } from "@/store/exam";
+import { useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("ExamImport");
 const PROGRESS_STRIPES = Array.from({ length: 24 }, (_, i) => i);
 const PROGRESS_STRIPE_WIDTH = 12;
 const PROGRESS_STRIPE_GAP = 10;
 const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
+const QUERY_TIMEOUT_MS = 45000;
 
 export default function ExamImportScreen() {
+  const studentId = useUserBindStore((user) =>
+    isBachelorAccount(user) ? user.studentId : "",
+  );
+  if (!studentId) return <Redirect href="/" />;
+  return <ExamImport key={studentId} studentId={studentId} />;
+}
+
+function ExamImport({ studentId }: { studentId: string }) {
   useMarkRouteInteractive();
+  const ready = useAcademicManualSession();
   const t = useT();
   const webview = useRef<WebView>(null);
   const injected = useRef(false);
   const finished = useRef(false);
+  const pendingUrl = useRef("");
   const injectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const finish = useCallback(
     (success: boolean, message?: string, count?: number, notify = true) => {
       if (finished.current) return;
       finished.current = true;
+      if (injectTimer.current) clearTimeout(injectTimer.current);
+      if (queryTimer.current) clearTimeout(queryTimer.current);
+      webview.current?.stopLoading();
       webview.current?.clearCache(true);
       injected.current = false;
 
@@ -120,9 +140,12 @@ export default function ExamImportScreen() {
   }));
 
   useEffect(() => {
+    if (!ready) return;
     const currentWebView = webview.current;
     return () => {
       if (injectTimer.current) clearTimeout(injectTimer.current);
+      if (queryTimer.current) clearTimeout(queryTimer.current);
+      currentWebView?.stopLoading();
       currentWebView?.clearCache(true);
       if (!finished.current) {
         finished.current = true;
@@ -134,17 +157,17 @@ export default function ExamImportScreen() {
         });
       }
     };
-  }, []);
+  }, [ready]);
 
   useEffect(() => {
-    if (sms.visible) return;
+    if (!ready || sms.visible) return;
     const timeout = setTimeout(() => {
       if (!injected.current) {
         finish(false, t("exam.importTimeout"));
       }
     }, 30000);
     return () => clearTimeout(timeout);
-  }, [sms.visible, finish, t]);
+  }, [ready, sms.visible, finish, t]);
 
   const handleError = useCallback(
     (event: WebViewErrorEvent) => {
@@ -180,27 +203,52 @@ export default function ExamImportScreen() {
 
   const handleLoadEnd = useCallback(
     (e: { nativeEvent: { url: string } }) => {
+      if (finished.current) return;
       autoLoginOnLoadEnd(e);
       if (injected.current) return;
 
       const url = e.nativeEvent.url;
       if (url.startsWith(EXAM_APP_PREFIX)) {
-        injected.current = true;
+        if (injectTimer.current) clearTimeout(injectTimer.current);
+        pendingUrl.current = url;
         const script = buildExamFetchScript({
           fetchUserFailed: t("exam.fetchUserFailed"),
           importTimeout: t("exam.importTimeout"),
         });
         injectTimer.current = setTimeout(() => {
-          if (!finished.current) webview.current?.injectJavaScript(script);
+          if (
+            !finished.current &&
+            pendingUrl.current.startsWith(EXAM_APP_PREFIX)
+          ) {
+            injected.current = true;
+            queryTimer.current = setTimeout(
+              () => finish(false, t("exam.importTimeout")),
+              QUERY_TIMEOUT_MS,
+            );
+            webview.current?.injectJavaScript(
+              withBachelorSession(
+                script,
+                studentId,
+                t("exam.fetchUserFailed"),
+                "exam",
+              ),
+            );
+          }
         }, 1500);
       }
     },
-    [autoLoginOnLoadEnd, t],
+    [autoLoginOnLoadEnd, finish, studentId, t],
   );
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      if (autoLoginOnMessage(event)) return;
+      if (finished.current || autoLoginOnMessage(event)) return;
+      if (
+        !injected.current ||
+        !pendingUrl.current.startsWith(EXAM_APP_PREFIX) ||
+        !isWebViewMessageFromPage(event.nativeEvent.url, EXAM_APP_PREFIX)
+      )
+        return;
 
       let msg: any;
       try {
@@ -228,37 +276,59 @@ export default function ExamImportScreen() {
         return;
       }
 
-      if (isExamRowsMessage(msg)) {
-        const result = normalizeExamRowsMessage(msg);
-        useExamStore.getState().setExamData(result);
+      if (msg?.type === "examRows") {
+        const result = isExamRowsMessage(msg)
+          ? normalizeExamRowsMessage(msg)
+          : null;
+        const user = useUserBindStore.getState();
+        if (
+          !result ||
+          !isBachelorAccount(user) ||
+          user.studentId !== studentId
+        ) {
+          finish(false, t("exam.fetchUserFailed"));
+          return;
+        }
+        useExamStore.getState().setExamData({ ...result, studentId });
         finish(true, undefined, result.exams.length);
       }
     },
-    [autoLoginOnMessage, finish],
+    [autoLoginOnMessage, finish, studentId, t],
   );
 
   return (
     <StackScreenContent>
       <View style={{ flex: 1 }}>
         <Stack.Screen options={{ title: t("exam.importTitle") }} />
-        <WebView
-          source={{ uri: EXAM_LOGIN_URL }}
-          style={{ flex: 1 }}
-          automaticallyAdjustContentInsets={false}
-          contentInsetAdjustmentBehavior="never"
-          javaScriptEnabled
-          domStorageEnabled
-          thirdPartyCookiesEnabled
-          sharedCookiesEnabled
-          cacheEnabled={false}
-          originWhitelist={["*"]}
-          webviewDebuggingEnabled={IS_DEV}
-          onLoadEnd={handleLoadEnd}
-          onError={handleError}
-          onHttpError={handleHttpError}
-          onMessage={handleMessage}
-          ref={webview}
-        />
+        {ready && (
+          <WebView
+            source={{ uri: EXAM_LOGIN_URL }}
+            style={{ flex: 1 }}
+            automaticallyAdjustContentInsets={false}
+            contentInsetAdjustmentBehavior="never"
+            javaScriptEnabled
+            domStorageEnabled
+            thirdPartyCookiesEnabled
+            sharedCookiesEnabled
+            cacheEnabled={false}
+            originWhitelist={["*"]}
+            webviewDebuggingEnabled={IS_DEV}
+            onLoadStart={(event) => {
+              pendingUrl.current = event.nativeEvent.url;
+              if (pendingUrl.current.startsWith(EXAM_APP_PREFIX)) return;
+              if (injected.current) {
+                finish(false, t("exam.importFailSub"));
+              } else if (injectTimer.current) {
+                clearTimeout(injectTimer.current);
+              }
+            }}
+            onLoadEnd={handleLoadEnd}
+            onError={handleError}
+            onHttpError={handleHttpError}
+            onMessage={handleMessage}
+            ref={webview}
+          />
+        )}
         <View
           style={{
             position: "absolute",

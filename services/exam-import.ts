@@ -6,10 +6,9 @@ export const EXAM_APP_PREFIX = "https://jwxt.whut.edu.cn/jwapp/sys/wdkwapp/";
 
 export interface ExamRowsMessage {
   type: "examRows";
-  term?: unknown;
-  arranged?: unknown;
-  notArranged?: unknown;
-  showKeys?: unknown;
+  term: string;
+  arranged: unknown[];
+  notArranged: unknown[];
 }
 
 export interface ExamImportResult {
@@ -84,20 +83,23 @@ export function buildExamFetchScript(messages: {
     var term = CACHE_DQXNXQ && CACHE_DQXNXQ.XNXQDM;
     log('exam term=' + term);
     if (!term) {
-      post({type:'error', code:'PAGE_DATA_MISSING', message:${jsString(messages.fetchUserFailed)}});
+      post({type:'error', source:'exam', code:'PAGE_DATA_MISSING', message:${jsString(messages.fetchUserFailed)}});
       return;
     }
     var resp = await queryExams($, term);
+    if (!Array.isArray(resp.arranged) || !Array.isArray(resp.notArranged)) {
+      post({type:'error', source:'exam', code:'INVALID_RESPONSE', message:${jsString(messages.fetchUserFailed)}});
+      return;
+    }
     post({
       type: 'examRows',
-      term: term,
-      arranged: Array.isArray(resp.arranged) ? resp.arranged : [],
-      notArranged: Array.isArray(resp.notArranged) ? resp.notArranged : [],
-      showKeys: Array.isArray(resp.showkeys) ? resp.showkeys : []
+      term: String(term),
+      arranged: resp.arranged,
+      notArranged: resp.notArranged
     });
   } catch(e) {
     post({
-      type:'error',
+      type:'error', source:'exam',
       code: (e && e.code) ? String(e.code) : 'SCRIPT_FAILURE',
       message: (e && e.message) ? String(e.message) : '',
       name: (e && e.name) ? String(e.name) : '',
@@ -113,7 +115,14 @@ export function isExamRowsMessage(msg: unknown): msg is ExamRowsMessage {
     typeof msg === "object" &&
     msg !== null &&
     "type" in msg &&
-    msg.type === "examRows"
+    msg.type === "examRows" &&
+    "term" in msg &&
+    typeof msg.term === "string" &&
+    !!msg.term.trim() &&
+    "arranged" in msg &&
+    Array.isArray(msg.arranged) &&
+    "notArranged" in msg &&
+    Array.isArray(msg.notArranged)
   );
 }
 
@@ -193,21 +202,14 @@ function normalizeNotArranged(
 
 export function normalizeExamRowsMessage(
   msg: ExamRowsMessage,
-): ExamImportResult {
-  const arranged: RawExamRow[] = Array.isArray(msg.arranged)
-    ? msg.arranged.filter(
-        (row): row is RawExamRow => typeof row === "object" && row !== null,
-      )
-    : [];
-  const notArrangedRows: RawExamRow[] = Array.isArray(msg.notArranged)
-    ? msg.notArranged.filter(
-        (row): row is RawExamRow => typeof row === "object" && row !== null,
-      )
-    : [];
+): ExamImportResult | null {
+  if (!msg.arranged.every(isExamRow) || !msg.notArranged.every(isExamRow)) {
+    return null;
+  }
 
   return {
-    term: msg.term ? String(msg.term) : "",
-    exams: arranged.map(normalizeExam).sort((a, b) => {
+    term: msg.term.trim(),
+    exams: msg.arranged.map(normalizeExam).sort((a, b) => {
       const aTime = Date.parse(a.startAt);
       const bTime = Date.parse(b.startAt);
       if (Number.isNaN(aTime) && Number.isNaN(bTime)) return 0;
@@ -215,6 +217,15 @@ export function normalizeExamRowsMessage(
       if (Number.isNaN(bTime)) return -1;
       return aTime - bTime;
     }),
-    notArranged: notArrangedRows.map(normalizeNotArranged),
+    notArranged: msg.notArranged.map(normalizeNotArranged),
   };
+}
+
+function isExamRow(row: unknown): row is RawExamRow {
+  return (
+    typeof row === "object" &&
+    row !== null &&
+    !Array.isArray(row) &&
+    (("KCH" in row && !!clean(row.KCH)) || ("KCM" in row && !!clean(row.KCM)))
+  );
 }

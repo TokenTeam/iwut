@@ -19,6 +19,7 @@ import type {
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { IS_DEV } from "@/constants/is-dev";
+import { useAcademicManualSession } from "@/hooks/use-academic-manual-session";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useZhlgdAutoLogin } from "@/hooks/use-zhlgd-autologin";
 import { t as translate, useT } from "@/lib/i18n";
@@ -55,6 +56,7 @@ const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
 
 export default function CourseImportScreen() {
   useMarkRouteInteractive();
+  const ready = useAcademicManualSession();
   const t = useT();
   const params = useLocalSearchParams<{ type?: string }>();
   const importType = normalizeImportType(params.type);
@@ -136,9 +138,15 @@ export default function CourseImportScreen() {
 
   useEffect(() => {
     useCourseStore.setState({ manualImportActive: true });
-    const currentWebView = webview.current;
     return () => {
       useCourseStore.setState({ manualImportActive: false });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const currentWebView = webview.current;
+    return () => {
       if (injectTimer.current) clearTimeout(injectTimer.current);
       currentWebView?.stopLoading();
       currentWebView?.clearCache(true);
@@ -153,17 +161,17 @@ export default function CourseImportScreen() {
         });
       }
     };
-  }, []);
+  }, [ready]);
 
   useEffect(() => {
-    if (!isBound || sms.visible) return;
+    if (!ready || !isBound || sms.visible) return;
     const timeout = setTimeout(() => {
       if (!injected.current) {
         finish(false, t("course.importTimeout"));
       }
     }, 30000);
     return () => clearTimeout(timeout);
-  }, [isBound, sms.visible, finish, t]);
+  }, [ready, isBound, sms.visible, finish, t]);
 
   const handleError = useCallback(
     (event: WebViewErrorEvent) => {
@@ -305,24 +313,26 @@ export default function CourseImportScreen() {
     <StackScreenContent>
       <View style={{ flex: 1 }}>
         <Stack.Screen options={{ title: importTitle }} />
-        <WebView
-          source={{ uri: loginUrl }}
-          style={{ flex: 1 }}
-          automaticallyAdjustContentInsets={false}
-          contentInsetAdjustmentBehavior="never"
-          javaScriptEnabled
-          domStorageEnabled
-          thirdPartyCookiesEnabled
-          sharedCookiesEnabled
-          cacheEnabled={false}
-          originWhitelist={["*"]}
-          webviewDebuggingEnabled={IS_DEV}
-          onLoadEnd={handleLoadEnd}
-          onError={handleError}
-          onHttpError={handleHttpError}
-          onMessage={handleMessage}
-          ref={webview}
-        />
+        {ready && (
+          <WebView
+            source={{ uri: loginUrl }}
+            style={{ flex: 1 }}
+            automaticallyAdjustContentInsets={false}
+            contentInsetAdjustmentBehavior="never"
+            javaScriptEnabled
+            domStorageEnabled
+            thirdPartyCookiesEnabled
+            sharedCookiesEnabled
+            cacheEnabled={false}
+            originWhitelist={["*"]}
+            webviewDebuggingEnabled={IS_DEV}
+            onLoadEnd={handleLoadEnd}
+            onError={handleError}
+            onHttpError={handleHttpError}
+            onMessage={handleMessage}
+            ref={webview}
+          />
+        )}
         {showImportOverlay && (
           <View
             style={{

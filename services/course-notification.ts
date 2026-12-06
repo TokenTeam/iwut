@@ -2,6 +2,7 @@ import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
+import { isBachelorAccount } from "@/lib/bachelor-account";
 import { getCurrentWeek, getTermClassTimeMs } from "@/lib/date";
 import { t } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
@@ -22,6 +23,7 @@ import { buildExamReminders } from "@/services/exam-notification";
 import { useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
 import { useSettingsStore } from "@/store/settings";
+import { useUserBindStore } from "@/store/user-bind";
 
 const CHANNEL_ID = "course_reminder";
 const EXAM_CHANNEL_ID = "exam_reminder";
@@ -359,8 +361,14 @@ async function scheduleExamReminders(
   scheduledIds: Set<number>,
   now: number,
 ): Promise<void> {
-  const { exams } = useExamStore.getState();
-  if (exams.length === 0) return;
+  const { exams, studentId } = useExamStore.getState();
+  const user = useUserBindStore.getState();
+  if (
+    !isBachelorAccount(user) ||
+    user.studentId !== studentId ||
+    exams.length === 0
+  )
+    return;
 
   const items = buildExamReminders(exams, now);
 

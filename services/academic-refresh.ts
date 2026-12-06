@@ -1,0 +1,224 @@
+import { isBachelorAccount } from "@/lib/bachelor-account";
+import { getShanghaiDateIndex } from "@/lib/date";
+import { t } from "@/lib/i18n";
+import { withBachelorSession } from "@/services/academic-session";
+import {
+  canApplyAutoRefresh,
+  canAutoRefreshCourses,
+  type CourseImportOrigin,
+} from "@/services/course-import/auto-refresh";
+import {
+  buildCourseFetchScript,
+  getCourseImportPage,
+  normalizeCourseImportMessage,
+} from "@/services/course-import/webview-import";
+import {
+  buildExamFetchScript,
+  EXAM_APP_PREFIX,
+  EXAM_LOGIN_URL,
+  isExamRowsMessage,
+  normalizeExamRowsMessage,
+} from "@/services/exam-import";
+import {
+  buildGradeFetchScript,
+  GRADE_APP_PREFIX,
+  GRADE_LOGIN_URL,
+  isGradeRowsMessage,
+  normalizeGradeRowsMessage,
+} from "@/services/grade-import";
+import { type Course, useCourseStore } from "@/store/course";
+import { useExamStore } from "@/store/exam";
+import { useGradeStore } from "@/store/grade";
+import { useSettingsStore } from "@/store/settings";
+import { useUserBindStore } from "@/store/user-bind";
+
+const EXAM_TIMEOUT_MS = 55000;
+const GRADE_TIMEOUT_MS = 60000;
+const COURSE_TIMEOUT_MS = 45000;
+
+type RefreshTask = {
+  loginUrl: string;
+  homePrefix: string;
+  timeoutMs: number;
+} & (
+  | {
+      type: "course";
+      origin: CourseImportOrigin;
+      courses: Course[];
+      termStart: string;
+    }
+  | { type: "exam"; snapshot: ReturnType<typeof useExamStore.getState> }
+  | { type: "grade"; snapshot: ReturnType<typeof useGradeStore.getState> }
+);
+
+export interface AcademicRefreshRun {
+  studentId: string;
+  tasks: RefreshTask[];
+}
+
+function needsRefresh(
+  owner: string,
+  syncedAt: string,
+  studentId: string,
+  now: number,
+) {
+  const lastSuccessAt = Date.parse(syncedAt);
+  return (
+    owner !== studentId ||
+    !Number.isFinite(lastSuccessAt) ||
+    getShanghaiDateIndex(lastSuccessAt) !== getShanghaiDateIndex(now)
+  );
+}
+
+export function getAcademicRefreshRun(
+  now = Date.now(),
+): AcademicRefreshRun | null {
+  const user = useUserBindStore.getState();
+  const enabled = useSettingsStore.getState().autoRefreshCourses;
+  const {
+    courses,
+    termStart,
+    importOrigin,
+    lastAutoRefreshSuccessAt,
+    manualImportActive,
+  } = useCourseStore.getState();
+  if (!enabled || !user.isBound || !user.studentId || manualImportActive)
+    return null;
+
+  const tasks: RefreshTask[] = [];
+  if (
+    termStart &&
+    importOrigin &&
+    canAutoRefreshCourses({
+      enabled,
+      isBound: user.isBound,
+      studentId: user.studentId,
+      origin: importOrigin,
+      lastSuccessAt: lastAutoRefreshSuccessAt,
+      now,
+    })
+  ) {
+    tasks.push({
+      type: "course",
+      ...getCourseImportPage(importOrigin.type),
+      timeoutMs: COURSE_TIMEOUT_MS,
+      origin: importOrigin,
+      courses,
+      termStart,
+    });
+  }
+
+  if (isBachelorAccount(user)) {
+    const exam = useExamStore.getState();
+    if (needsRefresh(exam.studentId, exam.importedAt, user.studentId, now)) {
+      tasks.push({
+        type: "exam",
+        loginUrl: EXAM_LOGIN_URL,
+        homePrefix: EXAM_APP_PREFIX,
+        timeoutMs: EXAM_TIMEOUT_MS,
+        snapshot: exam,
+      });
+    }
+
+    const grade = useGradeStore.getState();
+    if (needsRefresh(grade.studentId, grade.syncedAt, user.studentId, now)) {
+      tasks.push({
+        type: "grade",
+        loginUrl: GRADE_LOGIN_URL,
+        homePrefix: GRADE_APP_PREFIX,
+        timeoutMs: GRADE_TIMEOUT_MS,
+        snapshot: grade,
+      });
+    }
+  }
+
+  return tasks.length > 0 ? { studentId: user.studentId, tasks } : null;
+}
+
+export function buildAcademicRefreshScript(
+  task: RefreshTask,
+  studentId: string,
+) {
+  if (task.type === "course") {
+    return buildCourseFetchScript(
+      task.origin.type,
+      {
+        fetchUserFailed: t("course.fetchUserFailed"),
+        noTermData: t("course.noTermData"),
+      },
+      studentId,
+    );
+  }
+
+  const script =
+    task.type === "exam"
+      ? buildExamFetchScript({
+          fetchUserFailed: t("exam.fetchUserFailed"),
+          importTimeout: t("exam.importTimeout"),
+        })
+      : buildGradeFetchScript({
+          fetchFailed: t("grade.fetchFailed"),
+          queryTimeout: t("grade.queryTimeout"),
+        });
+  return withBachelorSession(
+    script,
+    studentId,
+    t("course.fetchUserFailed"),
+    task.type,
+  );
+}
+
+export function applyAcademicRefreshResult(
+  task: RefreshTask,
+  studentId: string,
+  message: unknown,
+) {
+  const user = useUserBindStore.getState();
+  if (
+    !useSettingsStore.getState().autoRefreshCourses ||
+    useCourseStore.getState().manualImportActive ||
+    !user.isBound ||
+    user.studentId !== studentId
+  )
+    return false;
+
+  if (task.type === "course") {
+    const result = normalizeCourseImportMessage(task.origin.type, message);
+    const store = useCourseStore.getState();
+    if (
+      !result ||
+      store.importOrigin !== task.origin ||
+      !canApplyAutoRefresh({
+        previousCourses: task.courses,
+        currentCourses: store.courses,
+        previousTermStart: task.termStart,
+        currentTermStart: store.termStart,
+        incomingTermStart: result.termStart,
+        incomingCourses: result.courses,
+      })
+    )
+      return false;
+    store.applyImportedCourses(result.courses, result.termStart, task.origin);
+    useCourseStore.setState({ lastAutoRefreshSuccessAt: Date.now() });
+    return true;
+  }
+
+  if (!isBachelorAccount(user)) return false;
+  if (task.type === "exam") {
+    const result = isExamRowsMessage(message)
+      ? normalizeExamRowsMessage(message)
+      : null;
+    const store = useExamStore.getState();
+    if (!result || store !== task.snapshot) return false;
+    store.setExamData({ ...result, studentId });
+    return true;
+  }
+
+  const grades = isGradeRowsMessage(message)
+    ? normalizeGradeRowsMessage(message)
+    : null;
+  const store = useGradeStore.getState();
+  if (!grades || store !== task.snapshot) return false;
+  store.replaceGrades(studentId, grades);
+  return true;
+}

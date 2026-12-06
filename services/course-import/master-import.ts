@@ -28,9 +28,12 @@ function jsString(s: string): string {
   return JSON.stringify(s);
 }
 
-export function buildMasterFetchScript(messages: {
-  fetchUserFailed: string;
-}): string {
+export function buildMasterFetchScript(
+  messages: {
+    fetchUserFailed: string;
+  },
+  studentId?: string,
+): string {
   return `(async function() {
   var log = function(s){ window.ReactNativeWebView.postMessage(JSON.stringify({type:'debug', message:s})); };
   function post(payload) {
@@ -90,7 +93,11 @@ export function buildMasterFetchScript(messages: {
     var term = Global.UniversityInfo && Global.UniversityInfo.CurrentTerm;
     log('master user=' + xh + ' term=' + year + '-' + term);
     if (!xh || !year || !term) {
-      post({type:'error', code:'PAGE_DATA_MISSING', message:${jsString(messages.fetchUserFailed)}});
+      post({type:'error', source:'course', code:'PAGE_DATA_MISSING', message:${jsString(messages.fetchUserFailed)}});
+      return;
+    }
+    if (${JSON.stringify(studentId ?? "")} && String(xh).trim() !== ${JSON.stringify(studentId ?? "")}) {
+      post({type:'error', source:'course', code:'SESSION_UNVERIFIED', message:${jsString(messages.fetchUserFailed)}});
       return;
     }
     var rows = await fetchRows(xh, year, term);
@@ -102,7 +109,7 @@ export function buildMasterFetchScript(messages: {
     });
   } catch(e) {
     post({
-      type:'error',
+      type:'error', source:'course',
       code: (e && e.code) ? String(e.code) : 'SCRIPT_FAILURE',
       message: (e && e.message) ? String(e.message) : '',
       name: (e && e.name) ? String(e.name) : '',

@@ -17,7 +17,7 @@ export function TabBackground() {
   );
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
-  const isCourseTab = segments[0] === "(tabs)" && segments[1] === "course";
+  const isCourseTab = segments[0] === "(tabs)" && segments.at(1) === "course";
 
   if (!backgroundImageUri) return null;
 

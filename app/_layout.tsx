@@ -72,7 +72,7 @@ import {
 } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
-import { CourseAutoRefresh } from "@/components/layout/course-auto-refresh";
+import { AcademicAutoRefresh } from "@/components/layout/academic-auto-refresh";
 import { AppBlurTargetProvider } from "@/components/ui/app-blur-target";
 import { UpdateModal } from "@/components/ui/update-modal";
 import { Colors, Themes } from "@/constants/theme";
@@ -136,7 +136,7 @@ function RootLayout() {
     assetsReady: fontsLoaded || !!fontError,
     routeReady: segments.length > 0,
     inTabs: segments[0] === "(tabs)",
-    activeTab: segments[1] ?? "index",
+    activeTab: segments.at(1) ?? "index",
     needsOnboarding: !onboardingCompleted && !isBound && courseCount === 0,
   });
 
@@ -301,7 +301,7 @@ function RootLayout() {
           }}
           onLayout={onLayoutRootView}
         >
-          <CourseAutoRefresh />
+          <AcademicAutoRefresh />
           <View
             style={{
               flex: 1,

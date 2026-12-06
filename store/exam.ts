@@ -30,11 +30,13 @@ export interface NotArrangedExamCourse {
 }
 
 interface ExamStore {
+  studentId: string;
   term: string;
   exams: Exam[];
   notArranged: NotArrangedExamCourse[];
   importedAt: string;
   setExamData: (data: {
+    studentId: string;
     term: string;
     exams: Exam[];
     notArranged: NotArrangedExamCourse[];
@@ -45,19 +47,32 @@ interface ExamStore {
 export const useExamStore = create<ExamStore>()(
   persist(
     (set) => ({
+      studentId: "",
       term: "",
       exams: [],
       notArranged: [],
       importedAt: "",
-      setExamData: ({ term, exams, notArranged }) =>
-        set({
+      setExamData: ({ studentId, term, exams, notArranged }) =>
+        set((state) => ({
+          studentId,
           term,
-          exams,
+          exams:
+            state.studentId === studentId &&
+            state.term === term &&
+            JSON.stringify(state.exams) === JSON.stringify(exams)
+              ? state.exams
+              : exams,
           notArranged,
           importedAt: new Date().toISOString(),
-        }),
+        })),
       clearExamData: () =>
-        set({ term: "", exams: [], notArranged: [], importedAt: "" }),
+        set({
+          studentId: "",
+          term: "",
+          exams: [],
+          notArranged: [],
+          importedAt: "",
+        }),
     }),
     {
       name: "exam",

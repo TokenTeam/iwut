@@ -27,7 +27,7 @@ const GRADE_QUERY_SETTINGS = [
 
 export interface GradeRowsMessage {
   type: "gradeRows";
-  rows?: unknown;
+  rows: unknown[];
 }
 
 type RawGradeRow = Record<string, unknown>;
@@ -104,12 +104,17 @@ export function buildGradeFetchScript(messages: {
       var next = await queryPage(pageNumber);
       rows = rows.concat(next.rows);
     }
+    if (rows.length < total) {
+      var incomplete = new Error(${jsString(messages.fetchFailed)});
+      incomplete.code = 'INVALID_RESPONSE';
+      throw incomplete;
+    }
     post({ type: 'gradeRows', rows: rows.map(approvedFields) });
   } catch (error) {
     var isTimeout = error && error.name === 'AbortError';
     var isNetworkFailure = error && error.name === 'TypeError' && error.message === 'Failed to fetch';
     post({
-      type: 'error',
+      type: 'error', source: 'grade',
       code: isTimeout
         ? 'NETWORK_TIMEOUT'
         : (isNetworkFailure ? 'NETWORK_FAILURE' : ((error && error.code) ? String(error.code) : 'SCRIPT_FAILURE')),
@@ -127,7 +132,9 @@ export function isGradeRowsMessage(msg: unknown): msg is GradeRowsMessage {
     typeof msg === "object" &&
     msg !== null &&
     "type" in msg &&
-    msg.type === "gradeRows"
+    msg.type === "gradeRows" &&
+    "rows" in msg &&
+    Array.isArray(msg.rows)
   );
 }
 
@@ -159,13 +166,19 @@ function normalizeGrade(row: RawGradeRow): Grade {
   };
 }
 
-export function normalizeGradeRowsMessage(msg: GradeRowsMessage): Grade[] {
-  const rows: RawGradeRow[] = Array.isArray(msg.rows)
-    ? msg.rows.filter(
-        (row): row is RawGradeRow => typeof row === "object" && row !== null,
-      )
-    : [];
-  return rows
-    .map(normalizeGrade)
-    .filter((grade) => grade.term && (grade.courseCode || grade.courseName));
+export function normalizeGradeRowsMessage(
+  msg: GradeRowsMessage,
+): Grade[] | null {
+  const grades: Grade[] = [];
+  for (const row of msg.rows) {
+    if (!isGradeRow(row)) return null;
+    const grade = normalizeGrade(row);
+    if (!grade.term || (!grade.courseCode && !grade.courseName)) return null;
+    grades.push(grade);
+  }
+  return grades;
+}
+
+function isGradeRow(row: unknown): row is RawGradeRow {
+  return typeof row === "object" && row !== null && !Array.isArray(row);
 }

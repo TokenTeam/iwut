@@ -28,23 +28,26 @@ function prepareGrades(grades: Grade[]): Grade[] {
 }
 
 interface GradeStore {
+  studentId: string;
   grades: Grade[];
   syncedAt: string;
-  replaceGrades: (grades: Grade[]) => void;
+  replaceGrades: (studentId: string, grades: Grade[]) => void;
   clearGrades: () => void;
 }
 
 export const useGradeStore = create<GradeStore>()(
   persist(
     (set) => ({
+      studentId: "",
       grades: [],
       syncedAt: "",
-      replaceGrades: (grades) =>
+      replaceGrades: (studentId, grades) =>
         set({
+          studentId,
           grades: prepareGrades(grades),
           syncedAt: new Date().toISOString(),
         }),
-      clearGrades: () => set({ grades: [], syncedAt: "" }),
+      clearGrades: () => set({ studentId: "", grades: [], syncedAt: "" }),
     }),
     {
       name: "grade",
