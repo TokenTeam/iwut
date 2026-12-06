@@ -1,5 +1,6 @@
 import type { StoreApi } from "zustand";
 
+import { useAcademicNotificationStore } from "./academic-notifications";
 import { useAnnouncementStore } from "./announcements";
 import { useCourseStore } from "./course";
 import { useDeveloperOptionsStore } from "./developer-options";
@@ -33,6 +34,7 @@ export async function clearAllStoreData(): Promise<void> {
   resetStore(useScheduleStore);
   resetStore(useThemeStore);
   resetStore(useAnnouncementStore);
+  resetStore(useAcademicNotificationStore);
   resetStore(useUpdateStore);
   resetStore(useUserBindStore);
   resetStore(useWlanStore);

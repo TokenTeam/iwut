@@ -216,10 +216,8 @@ export default function HomeScreen() {
   const nowMs = useMinuteNow();
   const activeAnnouncements = useActiveAnnouncements(nowMs);
   const dismissedIds = useAnnouncementStore((s) => s.dismissedIds);
-  const { notifications, readAnnouncements } = useNotifications(nowMs);
-  const unreadCount = notifications.filter(
-    ({ id }) => !Object.hasOwn(readAnnouncements, id),
-  ).length;
+  const { notifications, readIds } = useNotifications(nowMs);
+  const unreadCount = notifications.filter(({ id }) => !readIds.has(id)).length;
   const bannerAnnouncements = useMemo(
     () => getBannerAnnouncements(activeAnnouncements, dismissedIds),
     [activeAnnouncements, dismissedIds],

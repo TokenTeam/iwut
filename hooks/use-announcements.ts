@@ -1,11 +1,16 @@
 import { useMemo } from "react";
 
+import { isBachelorAccount } from "@/lib/bachelor-account";
+import { useT } from "@/lib/i18n";
 import { getReadNotificationExpiry } from "@/lib/notifications";
+import { formatAcademicNotification } from "@/services/academic-notifications";
 import {
   getActiveAnnouncements,
   toAppNotification,
 } from "@/services/announcements";
+import { useAcademicNotificationStore } from "@/store/academic-notifications";
 import { useAnnouncementStore } from "@/store/announcements";
+import { useUserBindStore } from "@/store/user-bind";
 
 export function useActiveAnnouncements(nowMs: number) {
   const announcements = useAnnouncementStore((s) => s.announcements);
@@ -16,27 +21,62 @@ export function useActiveAnnouncements(nowMs: number) {
 }
 
 export function useNotifications(nowMs: number) {
+  const t = useT();
   const current = useAnnouncementStore((s) => s.announcements);
   const readAnnouncements = useAnnouncementStore((s) => s.readAnnouncements);
-  const notifications = useMemo(() => {
+  const studentId = useUserBindStore((s) =>
+    isBachelorAccount(s) ? s.studentId : "",
+  );
+  const academicStudentId = useAcademicNotificationStore((s) => s.studentId);
+  const academicRecords = useAcademicNotificationStore((s) => s.records);
+
+  return useMemo(() => {
     const currentIds = new Set(current.map(({ id }) => id));
     const retained = Object.values(readAnnouncements)
       .filter(({ announcement }) => !currentIds.has(announcement.id))
       .map(({ announcement }) => announcement);
-
-    return getActiveAnnouncements([...current, ...retained], nowMs)
+    const readIds = new Set(Object.keys(readAnnouncements));
+    const notifications = getActiveAnnouncements(
+      [...current, ...retained],
+      nowMs,
+    )
       .filter((announcement) => {
         if (!Object.hasOwn(readAnnouncements, announcement.id)) return true;
         const { readAt } = readAnnouncements[announcement.id];
         return nowMs < getReadNotificationExpiry(announcement, readAt);
       })
-      .sort(
-        (a, b) =>
-          (Date.parse(b.startAt ?? "") || 0) -
-          (Date.parse(a.startAt ?? "") || 0),
-      )
       .map(toAppNotification);
-  }, [current, nowMs, readAnnouncements]);
 
-  return { notifications, readAnnouncements };
+    if (studentId && studentId === academicStudentId) {
+      for (const { notice, readAt } of academicRecords) {
+        if (readAt !== null) {
+          if (nowMs >= getReadNotificationExpiry({}, readAt)) continue;
+          readIds.add(notice.id);
+        }
+        notifications.push(formatAcademicNotification(notice, t));
+      }
+    }
+
+    notifications.sort(
+      (a, b) =>
+        (Date.parse(b.startAt ?? "") || 0) - (Date.parse(a.startAt ?? "") || 0),
+    );
+    return { notifications, readIds };
+  }, [
+    academicRecords,
+    academicStudentId,
+    current,
+    nowMs,
+    readAnnouncements,
+    studentId,
+    t,
+  ]);
+}
+
+export function setNotificationsRead(ids: readonly string[], read: boolean) {
+  useAnnouncementStore.getState().setRead(ids, read);
+  const user = useUserBindStore.getState();
+  if (isBachelorAccount(user)) {
+    useAcademicNotificationStore.getState().setRead(user.studentId, ids, read);
+  }
 }

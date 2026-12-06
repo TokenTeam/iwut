@@ -1,6 +1,10 @@
 import { isBachelorAccount } from "@/lib/bachelor-account";
 import { getShanghaiDateIndex } from "@/lib/date";
 import { t } from "@/lib/i18n";
+import {
+  getExamNotifications,
+  getNewGradeNotifications,
+} from "@/services/academic-notifications";
 import { withBachelorSession } from "@/services/academic-session";
 import {
   canApplyAutoRefresh,
@@ -26,6 +30,7 @@ import {
   isGradeRowsMessage,
   normalizeGradeRowsMessage,
 } from "@/services/grade-import";
+import { useAcademicNotificationStore } from "@/store/academic-notifications";
 import { type Course, useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
 import { useGradeStore } from "@/store/grade";
@@ -210,6 +215,15 @@ export function applyAcademicRefreshResult(
       : null;
     const store = useExamStore.getState();
     if (!result || store !== task.snapshot) return false;
+    if (
+      store.studentId === studentId &&
+      store.term &&
+      Number.isFinite(Date.parse(store.importedAt))
+    ) {
+      useAcademicNotificationStore
+        .getState()
+        .publish(studentId, getExamNotifications(store, result, Date.now()));
+    }
     store.setExamData({ ...result, studentId });
     return true;
   }
@@ -219,6 +233,17 @@ export function applyAcademicRefreshResult(
     : null;
   const store = useGradeStore.getState();
   if (!grades || store !== task.snapshot) return false;
+  if (
+    store.studentId === studentId &&
+    Number.isFinite(Date.parse(store.syncedAt))
+  ) {
+    useAcademicNotificationStore
+      .getState()
+      .publish(
+        studentId,
+        getNewGradeNotifications(store.grades, grades, Date.now()),
+      );
+  }
   store.replaceGrades(studentId, grades);
   return true;
 }

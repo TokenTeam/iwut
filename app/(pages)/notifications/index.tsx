@@ -24,7 +24,10 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { MorphingIcon } from "@/components/ui/morphing-icon";
-import { useNotifications } from "@/hooks/use-announcements";
+import {
+  setNotificationsRead,
+  useNotifications,
+} from "@/hooks/use-announcements";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
@@ -59,8 +62,7 @@ export default function NotificationsScreen() {
   const haptic = useHaptics();
   const isDark = useColorScheme() === "dark";
   const nowMs = useMinuteNow();
-  const { notifications, readAnnouncements } = useNotifications(nowMs);
-  const setRead = useAnnouncementStore((s) => s.setRead);
+  const { notifications, readIds } = useNotifications(nowMs);
   const fetchAnnouncements = useAnnouncementStore((s) => s.fetch);
   const fetching = useAnnouncementStore((s) => s.fetching);
   const fetchFailed = useAnnouncementStore((s) => s.fetchFailed);
@@ -79,9 +81,7 @@ export default function NotificationsScreen() {
   const unread: AppNotification[] = [];
   const read: AppNotification[] = [];
   for (const notification of notifications) {
-    const group = Object.hasOwn(readAnnouncements, notification.id)
-      ? read
-      : unread;
+    const group = readIds.has(notification.id) ? read : unread;
     group.push(notification);
   }
   const rows: (AppNotification | typeof READ_SECTION)[] = read.length
@@ -110,7 +110,7 @@ export default function NotificationsScreen() {
 
   const markRead = (ids: string[]) => {
     haptic();
-    setRead(ids, true);
+    setNotificationsRead(ids, true);
     setUndoIds(ids);
   };
 
@@ -120,11 +120,11 @@ export default function NotificationsScreen() {
     haptic();
     if (kind === "internal") {
       router.push(url as never);
-      setRead([id], true);
+      setNotificationsRead([id], true);
       return;
     }
     Linking.openURL(url)
-      .then(() => setRead([id], true))
+      .then(() => setNotificationsRead([id], true))
       .catch(() =>
         Toast.show({
           type: "error",
@@ -136,7 +136,7 @@ export default function NotificationsScreen() {
 
   const undoMarkAll = () => {
     haptic();
-    setRead(undoIds, false);
+    setNotificationsRead(undoIds, false);
     setUndoIds([]);
   };
 
@@ -204,7 +204,7 @@ export default function NotificationsScreen() {
 
       <FlashList
         data={rows}
-        extraData={readAnnouncements}
+        extraData={readIds}
         keyExtractor={(item) =>
           item === READ_SECTION ? READ_SECTION : item.id
         }
@@ -293,7 +293,7 @@ export default function NotificationsScreen() {
             );
           }
 
-          const unreadItem = !Object.hasOwn(readAnnouncements, item.id);
+          const unreadItem = !readIds.has(item.id);
           const linkKind = getNotificationLinkKind(item.url);
           const start = new Date(item.startAt ?? "");
           const date = Number.isFinite(start.getTime())

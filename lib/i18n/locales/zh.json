@@ -662,7 +662,13 @@
     "empty": "暂无通知",
     "loadFailed": "暂时无法获取通知",
     "retry": "重试",
-    "openLink": "打开链接"
+    "openLink": "打开链接",
+    "newGrade": "有新成绩",
+    "examScheduled": "新的考试安排",
+    "examChanged": "考试安排变动",
+    "examTimeChanged": "时间由 {from} 改为 {to}",
+    "examPlaceChanged": "地点由 {from} 改为 {to}",
+    "examSeatChanged": "座位由 {from} 改为 {to}"
   },
   "browser": {
     "openWeb": "打开网页",

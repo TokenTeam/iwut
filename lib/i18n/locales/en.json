@@ -662,7 +662,13 @@
     "empty": "No notifications",
     "loadFailed": "Couldn't load notifications",
     "retry": "Try again",
-    "openLink": "Open link"
+    "openLink": "Open link",
+    "newGrade": "New grade available",
+    "examScheduled": "New exam scheduled",
+    "examChanged": "Exam arrangement updated",
+    "examTimeChanged": "Time changed from {from} to {to}",
+    "examPlaceChanged": "Location changed from {from} to {to}",
+    "examSeatChanged": "Seat changed from {from} to {to}"
   },
   "browser": {
     "openWeb": "Open URL",

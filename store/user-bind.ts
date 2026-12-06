@@ -7,6 +7,7 @@ import {
   clearCourseImportSession,
   waitForAcademicSession,
 } from "@/services/course-import/session-cleanup";
+import { useAcademicNotificationStore } from "@/store/academic-notifications";
 import { useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
 import { useGradeStore } from "@/store/grade";
@@ -53,6 +54,9 @@ export const useUserBindStore = create<UserBindStore>()(
       ) => {
         // 密码写入成功后再标记绑定
         await SecureStore.setItemAsync("zhlgd_password", password);
+        if (get().studentId !== studentId) {
+          useAcademicNotificationStore.getState().clear();
+        }
         set({
           isBound: true,
           studentId,
@@ -75,6 +79,7 @@ export const useUserBindStore = create<UserBindStore>()(
         });
         useGradeStore.getState().clearGrades();
         useExamStore.getState().clearExamData();
+        useAcademicNotificationStore.getState().clear();
         void waitForAcademicSession();
         await Promise.all([
           SecureStore.deleteItemAsync("zhlgd_password"),
