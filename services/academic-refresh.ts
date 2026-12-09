@@ -1,9 +1,11 @@
 import { isBachelorAccount } from "@/lib/bachelor-account";
 import { getShanghaiDateIndex } from "@/lib/date";
 import { t } from "@/lib/i18n";
+import { logger } from "@/lib/logger";
 import {
   getExamNotifications,
   getNewGradeNotifications,
+  type AcademicNotification,
 } from "@/services/academic-notifications";
 import { withBachelorSession } from "@/services/academic-session";
 import {
@@ -20,6 +22,7 @@ import {
   buildExamFetchScript,
   EXAM_APP_PREFIX,
   EXAM_LOGIN_URL,
+  EXAM_QUERY_TIMEOUT_MS,
   isExamRowsMessage,
   normalizeExamRowsMessage,
 } from "@/services/exam-import";
@@ -27,6 +30,7 @@ import {
   buildGradeFetchScript,
   GRADE_APP_PREFIX,
   GRADE_LOGIN_URL,
+  GRADE_QUERY_TIMEOUT_MS,
   isGradeRowsMessage,
   normalizeGradeRowsMessage,
 } from "@/services/grade-import";
@@ -37,14 +41,13 @@ import { useGradeStore } from "@/store/grade";
 import { useSettingsStore } from "@/store/settings";
 import { useUserBindStore } from "@/store/user-bind";
 
-const EXAM_TIMEOUT_MS = 55000;
-const GRADE_TIMEOUT_MS = 60000;
-const COURSE_TIMEOUT_MS = 45000;
+const log = logger.extend("AcademicAutoRefresh");
+const COURSE_QUERY_TIMEOUT_MS = 45000;
 
-type RefreshTask = {
+export type RefreshTask = {
   loginUrl: string;
   homePrefix: string;
-  timeoutMs: number;
+  queryTimeoutMs: number;
 } & (
   | {
       type: "course";
@@ -106,7 +109,7 @@ export function getAcademicRefreshRun(
     tasks.push({
       type: "course",
       ...getCourseImportPage(importOrigin.type),
-      timeoutMs: COURSE_TIMEOUT_MS,
+      queryTimeoutMs: COURSE_QUERY_TIMEOUT_MS,
       origin: importOrigin,
       courses,
       termStart,
@@ -120,7 +123,7 @@ export function getAcademicRefreshRun(
         type: "exam",
         loginUrl: EXAM_LOGIN_URL,
         homePrefix: EXAM_APP_PREFIX,
-        timeoutMs: EXAM_TIMEOUT_MS,
+        queryTimeoutMs: EXAM_QUERY_TIMEOUT_MS,
         snapshot: exam,
       });
     }
@@ -131,7 +134,7 @@ export function getAcademicRefreshRun(
         type: "grade",
         loginUrl: GRADE_LOGIN_URL,
         homePrefix: GRADE_APP_PREFIX,
-        timeoutMs: GRADE_TIMEOUT_MS,
+        queryTimeoutMs: GRADE_QUERY_TIMEOUT_MS,
         snapshot: grade,
       });
     }
@@ -215,16 +218,16 @@ export function applyAcademicRefreshResult(
       : null;
     const store = useExamStore.getState();
     if (!result || store !== task.snapshot) return false;
+    store.setExamData({ ...result, studentId });
     if (
       store.studentId === studentId &&
       store.term &&
       Number.isFinite(Date.parse(store.importedAt))
     ) {
-      useAcademicNotificationStore
-        .getState()
-        .publish(studentId, getExamNotifications(store, result, Date.now()));
+      publishNotifications(studentId, "exam", () =>
+        getExamNotifications(store, result, Date.now()),
+      );
     }
-    store.setExamData({ ...result, studentId });
     return true;
   }
 
@@ -233,17 +236,28 @@ export function applyAcademicRefreshResult(
     : null;
   const store = useGradeStore.getState();
   if (!grades || store !== task.snapshot) return false;
+  store.replaceGrades(studentId, grades);
   if (
     store.studentId === studentId &&
     Number.isFinite(Date.parse(store.syncedAt))
   ) {
+    publishNotifications(studentId, "grade", () =>
+      getNewGradeNotifications(store.grades, grades, Date.now()),
+    );
+  }
+  return true;
+}
+
+function publishNotifications(
+  studentId: string,
+  type: "exam" | "grade",
+  getNotifications: () => AcademicNotification[],
+) {
+  try {
     useAcademicNotificationStore
       .getState()
-      .publish(
-        studentId,
-        getNewGradeNotifications(store.grades, grades, Date.now()),
-      );
+      .publish(studentId, getNotifications());
+  } catch {
+    log.warn("notification-failed", { type });
   }
-  store.replaceGrades(studentId, grades);
-  return true;
 }

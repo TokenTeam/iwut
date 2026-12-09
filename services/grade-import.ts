@@ -3,6 +3,7 @@ import type { Grade } from "@/store/grade";
 export const GRADE_LOGIN_URL =
   "https://zhlgd.whut.edu.cn/tpass/login?service=https%3A%2F%2Fjwxt.whut.edu.cn%2Fjwapp%2Fsys%2Fcjcx%2F*default%2Findex.do%3FforceCas%3D1";
 export const GRADE_APP_PREFIX = "https://jwxt.whut.edu.cn/jwapp/sys/cjcx/";
+export const GRADE_QUERY_TIMEOUT_MS = 90000;
 
 const GRADE_QUERY_SETTINGS = [
   {

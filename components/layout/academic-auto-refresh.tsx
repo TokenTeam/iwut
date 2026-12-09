@@ -10,7 +10,10 @@ import { AppState, Platform, StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { IS_DEV } from "@/constants/is-dev";
-import { useZhlgdAutoLogin } from "@/hooks/use-zhlgd-autologin";
+import {
+  LOGIN_URL_PREFIX,
+  useZhlgdAutoLogin,
+} from "@/hooks/use-zhlgd-autologin";
 import { isBachelorAccount } from "@/lib/bachelor-account";
 import { logger } from "@/lib/logger";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
@@ -19,7 +22,9 @@ import {
   buildAcademicRefreshScript,
   getAcademicRefreshRun,
   type AcademicRefreshRun,
+  type RefreshTask,
 } from "@/services/academic-refresh";
+import { ACADEMIC_LOGIN_TIMEOUT_MS } from "@/services/academic-session";
 import {
   clearCourseImportSession,
   registerAcademicAutoRefresh,
@@ -30,6 +35,19 @@ import { useSettingsStore } from "@/store/settings";
 import { useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("AcademicAutoRefresh");
+const RETRY_DELAY_MS = 120000;
+
+type AuthenticationFailure =
+  "password-rejected" | "interaction-required" | "credentials-unavailable";
+
+type TaskResult = {
+  reason: string;
+  authenticationFailure?: AuthenticationFailure;
+};
+
+type ScheduledRun = AcademicRefreshRun & {
+  authenticationBlock?: AuthenticationFailure;
+};
 
 export function AcademicAutoRefresh() {
   const [section] = useSegments();
@@ -41,78 +59,136 @@ export function AcademicAutoRefresh() {
   const termStart = useCourseStore((s) => s.termStart);
   const manualImportActive = useCourseStore((s) => s.manualImportActive);
   const [appState, setAppState] = useState(AppState.currentState);
-  const [run, setRun] = useState<AcademicRefreshRun | null>(null);
-  const attempted = useRef(false);
+  const [run, setRun] = useState<ScheduledRun | null>(null);
+  const retryAt = useRef(new Map<RefreshTask["type"], number>());
+  const authenticationBlock = useRef<AuthenticationFailure | undefined>(
+    undefined,
+  );
   const allowed =
     Platform.OS !== "web" &&
-    section === "(tabs)" &&
+    section !== "browser" &&
     appState === "active" &&
     enabled &&
     isBound &&
     !manualImportActive;
 
   useEffect(() => {
+    retryAt.current.clear();
+    authenticationBlock.current = undefined;
+  }, [studentId, enabled]);
+
+  const resetAuthentication = useCallback(() => {
+    authenticationBlock.current = undefined;
+    for (const [type, time] of retryAt.current) {
+      if (time === Infinity) retryAt.current.delete(type);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === "browser") resetAuthentication();
+  }, [resetAuthentication, section]);
+
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "background") {
-        attempted.current = false;
-        void waitForAcademicSession();
+        resetAuthentication();
+        void waitForAcademicSession("background");
       }
       setAppState(state);
     });
     return () => sub.remove();
-  }, []);
+  }, [resetAuthentication]);
 
   useEffect(() => {
-    if (!allowed || run || attempted.current) return;
+    if (!allowed || section !== "(tabs)" || run) return;
     let active = true;
-    void waitForAcademicSession().then(() => {
-      if (!active || attempted.current || AppState.currentState !== "active")
-        return;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const start = async () => {
+      await waitForAcademicSession();
+      if (!active || AppState.currentState !== "active") return;
       const nextRun = getAcademicRefreshRun();
       if (!nextRun) return;
-      attempted.current = true;
-      setRun(nextRun);
-    });
+      const now = Date.now();
+      const tasks = nextRun.tasks.filter(
+        ({ type }) => (retryAt.current.get(type) ?? 0) <= now,
+      );
+      if (tasks.length) {
+        setRun({
+          ...nextRun,
+          tasks,
+          authenticationBlock: authenticationBlock.current,
+        });
+        return;
+      }
+      const nextRetry = Math.min(
+        ...nextRun.tasks.map(({ type }) => retryAt.current.get(type) ?? now),
+      );
+      if (Number.isFinite(nextRetry)) {
+        retryTimer = setTimeout(() => void start(), nextRetry - now);
+      }
+    };
+    void start();
     return () => {
       active = false;
+      clearTimeout(retryTimer);
     };
-  }, [allowed, bachelor, origin, run, studentId, termStart]);
+  }, [allowed, bachelor, origin, run, section, studentId, termStart]);
 
   const finish = useCallback(() => setRun(null), []);
-  if (
-    run &&
-    (!allowed ||
-      run.studentId !== studentId ||
-      (!bachelor && run.tasks.some((task) => task.type !== "course")))
-  ) {
+  const recordResult = useCallback(
+    (type: RefreshTask["type"], result: TaskResult) => {
+      if (result.reason === "success") {
+        retryAt.current.delete(type);
+      } else if (result.authenticationFailure) {
+        authenticationBlock.current = result.authenticationFailure;
+        retryAt.current.set(type, Infinity);
+      } else {
+        retryAt.current.set(type, Date.now() + RETRY_DELAY_MS);
+      }
+    },
+    [],
+  );
+  const canContinue =
+    allowed &&
+    run !== null &&
+    run.studentId === studentId &&
+    (bachelor || run.tasks.every((task) => task.type === "course"));
+
+  if (run && !canContinue) {
     setRun(null);
     return null;
   }
-  return run ? <RefreshWebView run={run} onFinish={finish} /> : null;
+
+  return run ? (
+    <RefreshQueue run={run} onResult={recordResult} onFinish={finish} />
+  ) : null;
 }
 
-function RefreshWebView({
+function RefreshQueue({
   run,
+  onResult,
   onFinish,
 }: {
-  run: AcademicRefreshRun;
+  run: ScheduledRun;
+  onResult: (type: RefreshTask["type"], result: TaskResult) => void;
   onFinish: () => void;
 }) {
-  const webview = useRef<WebView>(null);
   const closed = useRef<Promise<void> | null>(null);
   const mounted = useRef(false);
-  const currentUrl = useRef("");
-  const injectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const injected = useRef(-1);
-  const completed = useRef(-1);
-  const [index, setIndex] = useState(0);
+  const stopTask = useRef<(() => void) | null>(null);
+  const [{ index, authenticationBlock }, setCurrent] = useState({
+    index: 0,
+    authenticationBlock: run.authenticationBlock,
+  });
   const task = run.tasks[index];
+
+  const registerStopTask = useCallback((stop: (() => void) | null) => {
+    stopTask.current = stop;
+  }, []);
 
   const stop = useCallback(() => {
     if (closed.current) return closed.current;
-    if (injectTimer.current) clearTimeout(injectTimer.current);
-    webview.current?.stopLoading();
-    webview.current?.clearCache(true);
+    stopTask.current?.();
     closed.current = clearCourseImportSession();
     return closed.current;
   }, []);
@@ -125,76 +201,192 @@ function RefreshWebView({
 
   useLayoutEffect(() => {
     mounted.current = true;
-    const unregister = registerAcademicAutoRefresh(() => {
+    const unregister = registerAcademicAutoRefresh((reason) => {
+      if (!closed.current) log.info("run-cancelled", { reason });
       finish();
       return stop();
     });
     return () => {
       mounted.current = false;
       unregister();
+      if (!closed.current) log.info("run-cancelled", { reason: "unmounted" });
       void stop();
     };
   }, [finish, stop]);
 
-  const { onLoadEnd: autoLoginOnLoadEnd, onMessage: autoLoginOnMessage } =
-    useZhlgdAutoLogin(webview, {
-      silent: true,
-      onPasswordError: finish,
-      onInteractionRequired: finish,
-      onCredentialsUnavailable: finish,
-    });
-
   const completeTask = useCallback(
-    (reason: string) => {
-      if (closed.current || completed.current === index) return;
-      completed.current = index;
-      if (injectTimer.current) clearTimeout(injectTimer.current);
-      log.info("finished", { type: task.type, reason });
+    (result: TaskResult) => {
+      if (closed.current) return;
+      onResult(task.type, result);
       if (index + 1 === run.tasks.length) {
         finish();
       } else {
-        currentUrl.current = "";
-        setIndex(index + 1);
+        setCurrent({
+          index: index + 1,
+          authenticationBlock:
+            result.authenticationFailure ?? authenticationBlock,
+        });
       }
     },
-    [finish, index, run.tasks.length, task.type],
+    [authenticationBlock, finish, index, onResult, run.tasks.length, task.type],
   );
 
-  useEffect(() => {
-    const timer = setTimeout(() => completeTask("timeout"), task.timeoutMs);
+  return (
+    <RefreshWebView
+      key={task.type}
+      task={task}
+      studentId={run.studentId}
+      authenticationBlock={authenticationBlock}
+      registerStopTask={registerStopTask}
+      onComplete={completeTask}
+    />
+  );
+}
+
+function RefreshWebView({
+  task,
+  studentId,
+  authenticationBlock,
+  registerStopTask,
+  onComplete,
+}: {
+  task: RefreshTask;
+  studentId: string;
+  authenticationBlock?: AuthenticationFailure;
+  registerStopTask: (stop: (() => void) | null) => void;
+  onComplete: (result: TaskResult) => void;
+}) {
+  const webview = useRef<WebView>(null);
+  const stopped = useRef(false);
+  const currentUrl = useRef("");
+  const loginPageLoaded = useRef(false);
+  const credentialsUnavailable = useRef(false);
+  const injected = useRef(false);
+  const startedAt = useRef(0);
+  const injectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const phaseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+
+  const stop = useCallback(() => {
+    if (stopped.current) return;
+    stopped.current = true;
+    clearTimeout(injectTimer.current);
+    clearTimeout(phaseTimer.current);
+    try {
+      webview.current?.stopLoading();
+    } catch {
+      return;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    registerStopTask(stop);
+    return () => {
+      registerStopTask(null);
+      stop();
+    };
+  }, [registerStopTask, stop]);
+
+  const complete = useCallback(
+    (
+      reason: string,
+      phase: "login" | "query" | "apply",
+      authenticationFailure?: AuthenticationFailure,
+    ) => {
+      if (stopped.current) return;
+      stop();
+      log.info("finished", {
+        type: task.type,
+        phase,
+        reason,
+        elapsedMs: Date.now() - startedAt.current,
+      });
+      onComplete({ reason, authenticationFailure });
+    },
+    [onComplete, stop, task.type],
+  );
+
+  const failAuthentication = useCallback(
+    (reason: AuthenticationFailure) => complete(reason, "login", reason),
+    [complete],
+  );
+  const onPasswordError = useCallback(
+    () => failAuthentication("password-rejected"),
+    [failAuthentication],
+  );
+  const onInteractionRequired = useCallback(
+    () => failAuthentication("interaction-required"),
+    [failAuthentication],
+  );
+  const onCredentialsUnavailable = useCallback(() => {
+    credentialsUnavailable.current = true;
+    if (loginPageLoaded.current) failAuthentication("credentials-unavailable");
+  }, [failAuthentication]);
+
+  const { onLoadEnd: autoLoginOnLoadEnd, onMessage: autoLoginOnMessage } =
+    useZhlgdAutoLogin(webview, {
+      silent: true,
+      onPasswordError,
+      onInteractionRequired,
+      onCredentialsUnavailable,
+    });
+
+  useLayoutEffect(() => {
+    startedAt.current = Date.now();
+    log.info("started", { type: task.type });
+    const timer = setTimeout(
+      () => complete("login-timeout", "login"),
+      ACADEMIC_LOGIN_TIMEOUT_MS,
+    );
+    phaseTimer.current = timer;
     return () => clearTimeout(timer);
-  }, [completeTask, task.timeoutMs]);
+  }, [complete, task.type]);
 
   const onLoadEnd = (event: { nativeEvent: { url: string } }) => {
     const { url } = event.nativeEvent;
-    if (closed.current || completed.current === index) return;
+    if (stopped.current) return;
     currentUrl.current = url;
-    autoLoginOnLoadEnd(event);
-    if (injected.current === index || !url.startsWith(task.homePrefix)) return;
-    if (injectTimer.current) clearTimeout(injectTimer.current);
-    injectTimer.current = setTimeout(() => {
-      if (
-        closed.current ||
-        completed.current === index ||
-        !currentUrl.current.startsWith(task.homePrefix)
-      )
+    loginPageLoaded.current = url.startsWith(LOGIN_URL_PREFIX);
+    if (loginPageLoaded.current) {
+      if (authenticationBlock) {
+        failAuthentication(authenticationBlock);
         return;
-      injected.current = index;
-      webview.current?.injectJavaScript(
-        buildAcademicRefreshScript(task, run.studentId),
+      }
+      if (credentialsUnavailable.current) {
+        failAuthentication("credentials-unavailable");
+        return;
+      }
+    }
+    autoLoginOnLoadEnd(event);
+    if (injected.current || !url.startsWith(task.homePrefix)) return;
+    clearTimeout(injectTimer.current);
+    injectTimer.current = setTimeout(() => {
+      if (stopped.current || injected.current || currentUrl.current !== url)
+        return;
+      injected.current = true;
+      clearTimeout(phaseTimer.current);
+      phaseTimer.current = setTimeout(
+        () => complete("query-timeout", "query"),
+        task.queryTimeoutMs,
       );
+      try {
+        webview.current?.injectJavaScript(
+          buildAcademicRefreshScript(task, studentId),
+        );
+      } catch {
+        complete("inject-failed", "query");
+      }
     }, 1500);
   };
 
   const onMessage = (event: WebViewMessageEvent) => {
+    if (stopped.current) return;
+    if (loginPageLoaded.current && autoLoginOnMessage(event)) return;
     if (
-      closed.current ||
-      completed.current === index ||
-      autoLoginOnMessage(event)
-    )
-      return;
-    if (
-      injected.current !== index ||
+      !injected.current ||
       !currentUrl.current.startsWith(task.homePrefix) ||
       !isWebViewMessageFromPage(event.nativeEvent.url, task.homePrefix)
     )
@@ -216,7 +408,7 @@ function RefreshWebView({
         "code" in message && typeof message.code === "string"
           ? message.code
           : "script-error";
-      completeTask(code);
+      complete(code, "query");
       return;
     }
     if (
@@ -224,14 +416,20 @@ function RefreshWebView({
         (message.type === "courses" || message.type === "masterRows")) ||
       (task.type === "exam" && message.type === "examRows") ||
       (task.type === "grade" && message.type === "gradeRows")
-    )
-      completeTask(
-        AppState.currentState === "active" &&
-          applyAcademicRefreshResult(task, run.studentId, message)
-          ? "success"
-          : "result-discarded",
-      );
+    ) {
+      try {
+        const applied =
+          AppState.currentState === "active" &&
+          applyAcademicRefreshResult(task, studentId, message);
+        complete(applied ? "success" : "result-discarded", "apply");
+      } catch {
+        complete("apply-failed", "apply");
+      }
+    }
   };
+
+  const failWebView = (reason: string) =>
+    complete(reason, injected.current ? "query" : "login");
 
   return (
     <View
@@ -256,25 +454,34 @@ function RefreshWebView({
         originWhitelist={["*"]}
         webviewDebuggingEnabled={IS_DEV}
         onLoadStart={(event) => {
+          if (stopped.current) return;
+          loginPageLoaded.current = false;
           currentUrl.current = event.nativeEvent.url;
+          clearTimeout(injectTimer.current);
           if (
-            !currentUrl.current.startsWith(task.homePrefix) &&
-            injectTimer.current
-          )
-            clearTimeout(injectTimer.current);
+            injected.current &&
+            !currentUrl.current.startsWith(task.homePrefix)
+          ) {
+            failWebView("left-query-page");
+          }
         }}
         onLoadEnd={onLoadEnd}
         onMessage={onMessage}
         onError={(event) => {
-          if (event.nativeEvent.url === currentUrl.current)
-            completeTask("load-error");
+          if (
+            !currentUrl.current ||
+            event.nativeEvent.url === currentUrl.current
+          )
+            failWebView("load-error");
         }}
         onHttpError={(event) => {
           if (event.nativeEvent.url === currentUrl.current)
-            completeTask("http-error");
+            failWebView("http-error");
         }}
-        onContentProcessDidTerminate={finish}
-        onRenderProcessGone={finish}
+        onContentProcessDidTerminate={() =>
+          failWebView("content-process-terminated")
+        }
+        onRenderProcessGone={() => failWebView("render-process-gone")}
         onShouldStartLoadWithRequest={(request) => {
           if (request.url === "about:blank") return true;
           try {

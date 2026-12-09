@@ -95,7 +95,11 @@ const config: ExpoConfig = {
     en: "./assets/locales/app-meta-en.json",
   },
   plugins: [
-    ...(IS_DEV ? ["expo-dev-client"] : []),
+    ...(IS_DEV
+      ? ([
+          ["expo-dev-client", { launchMode: "launcher" }],
+        ] satisfies NonNullable<ExpoConfig["plugins"]>)
+      : []),
     "expo-router",
     "expo-app-intents",
     "expo-font",

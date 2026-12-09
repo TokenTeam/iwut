@@ -1,3 +1,5 @@
+export const ACADEMIC_LOGIN_TIMEOUT_MS = 30000;
+
 export function withBachelorSession(
   script: string,
   studentId: string,

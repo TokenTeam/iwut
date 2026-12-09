@@ -63,7 +63,7 @@ function GradeHeader({
 
   return (
     <View
-      className="overflow-hidden rounded-2xl border border-neutral-200/70 bg-white p-4 dark:border-neutral-700/50 dark:bg-neutral-800"
+      className="overflow-hidden rounded-2xl bg-white p-4 dark:bg-neutral-800"
       style={{ borderCurve: "continuous" }}
     >
       <View className="flex-row items-center gap-3">
@@ -230,7 +230,7 @@ function GradeGroup({
 }) {
   return (
     <View
-      className="overflow-hidden rounded-2xl border border-neutral-200/70 bg-white dark:border-neutral-700/50 dark:bg-neutral-800"
+      className="overflow-hidden rounded-2xl bg-white dark:bg-neutral-800"
       style={{ borderCurve: "continuous" }}
     >
       <View className="bg-neutral-50 px-4 py-3 dark:bg-neutral-700/40">
@@ -258,7 +258,7 @@ function EmptyState({
   t: ReturnType<typeof useT>;
 }) {
   return (
-    <View className="min-h-[220px] items-center justify-center gap-3 rounded-2xl border border-neutral-200/70 bg-white px-8 py-12 dark:border-neutral-700/50 dark:bg-neutral-800">
+    <View className="min-h-[220px] items-center justify-center gap-3 rounded-2xl bg-white px-8 py-12 dark:bg-neutral-800">
       <View className="h-14 w-14 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-700/60">
         <Ionicons
           name="bar-chart-outline"

@@ -3,6 +3,7 @@ import type { Exam, NotArrangedExamCourse } from "@/store/exam";
 export const EXAM_LOGIN_URL =
   "https://zhlgd.whut.edu.cn/tpass/login?service=https%3A%2F%2Fjwxt.whut.edu.cn%2Fjwapp%2Fsys%2Fwdkwapp%2F*default%2Findex.do%3FforceCas%3D1%23%2Fwdks";
 export const EXAM_APP_PREFIX = "https://jwxt.whut.edu.cn/jwapp/sys/wdkwapp/";
+export const EXAM_QUERY_TIMEOUT_MS = 45000;
 
 export interface ExamRowsMessage {
   type: "examRows";

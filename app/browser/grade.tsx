@@ -31,11 +31,15 @@ import {
   WebViewLoadError,
 } from "@/lib/webview-error";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
-import { withBachelorSession } from "@/services/academic-session";
+import {
+  ACADEMIC_LOGIN_TIMEOUT_MS,
+  withBachelorSession,
+} from "@/services/academic-session";
 import {
   buildGradeFetchScript,
   GRADE_APP_PREFIX,
   GRADE_LOGIN_URL,
+  GRADE_QUERY_TIMEOUT_MS,
   isGradeRowsMessage,
   normalizeGradeRowsMessage,
 } from "@/services/grade-import";
@@ -46,7 +50,6 @@ const PROGRESS_STRIPES = Array.from({ length: 24 }, (_, index) => index);
 const PROGRESS_STRIPE_WIDTH = 12;
 const PROGRESS_STRIPE_GAP = 10;
 const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
-const QUERY_TIMEOUT_MS = 90000;
 
 export default function GradeSyncScreen() {
   const studentId = useUserBindStore((user) =>
@@ -161,7 +164,7 @@ function GradeSync({ studentId }: { studentId: string }) {
     if (!ready || sms.visible) return;
     const timeout = setTimeout(() => {
       if (!injected.current) finish(false, t("grade.queryTimeout"));
-    }, 30000);
+    }, ACADEMIC_LOGIN_TIMEOUT_MS);
     return () => clearTimeout(timeout);
   }, [ready, finish, sms.visible, t]);
 
@@ -219,7 +222,7 @@ function GradeSync({ studentId }: { studentId: string }) {
             injected.current = true;
             queryTimer.current = setTimeout(
               () => finish(false, t("grade.queryTimeout")),
-              QUERY_TIMEOUT_MS,
+              GRADE_QUERY_TIMEOUT_MS,
             );
             webview.current?.injectJavaScript(
               withBachelorSession(

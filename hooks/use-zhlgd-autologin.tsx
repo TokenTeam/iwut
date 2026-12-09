@@ -13,7 +13,7 @@ import { t } from "@/lib/i18n";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
 import { useUserBindStore } from "@/store/user-bind";
 
-const LOGIN_URL_PREFIX = "https://zhlgd.whut.edu.cn/tpass/login";
+export const LOGIN_URL_PREFIX = "https://zhlgd.whut.edu.cn/tpass/login";
 
 function buildAgentScript(username: string, password: string) {
   const u = JSON.stringify(username);

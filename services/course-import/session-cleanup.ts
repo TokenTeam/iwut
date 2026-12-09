@@ -4,17 +4,23 @@ import { Platform } from "react-native";
 import { reportError } from "@/lib/report";
 
 let cleanup: Promise<void> | undefined;
-let stopAutoRefresh: (() => Promise<void>) | undefined;
+type SessionHandoff = "manual-session" | "background";
 
-export function registerAcademicAutoRefresh(stop: () => Promise<void>) {
+let stopAutoRefresh: ((reason: SessionHandoff) => Promise<void>) | undefined;
+
+export function registerAcademicAutoRefresh(
+  stop: (reason: SessionHandoff) => Promise<void>,
+) {
   stopAutoRefresh = stop;
   return () => {
     if (stopAutoRefresh === stop) stopAutoRefresh = undefined;
   };
 }
 
-export function waitForAcademicSession(): Promise<void> {
-  return stopAutoRefresh?.() ?? cleanup ?? Promise.resolve();
+export function waitForAcademicSession(
+  reason: SessionHandoff = "manual-session",
+): Promise<void> {
+  return stopAutoRefresh?.(reason) ?? cleanup ?? Promise.resolve();
 }
 
 export function clearCourseImportSession(): Promise<void> {

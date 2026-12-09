@@ -32,11 +32,15 @@ import {
   WebViewLoadError,
 } from "@/lib/webview-error";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
-import { withBachelorSession } from "@/services/academic-session";
+import {
+  ACADEMIC_LOGIN_TIMEOUT_MS,
+  withBachelorSession,
+} from "@/services/academic-session";
 import {
   buildExamFetchScript,
   EXAM_APP_PREFIX,
   EXAM_LOGIN_URL,
+  EXAM_QUERY_TIMEOUT_MS,
   isExamRowsMessage,
   normalizeExamRowsMessage,
 } from "@/services/exam-import";
@@ -48,7 +52,6 @@ const PROGRESS_STRIPES = Array.from({ length: 24 }, (_, i) => i);
 const PROGRESS_STRIPE_WIDTH = 12;
 const PROGRESS_STRIPE_GAP = 10;
 const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
-const QUERY_TIMEOUT_MS = 45000;
 
 export default function ExamImportScreen() {
   const studentId = useUserBindStore((user) =>
@@ -165,7 +168,7 @@ function ExamImport({ studentId }: { studentId: string }) {
       if (!injected.current) {
         finish(false, t("exam.importTimeout"));
       }
-    }, 30000);
+    }, ACADEMIC_LOGIN_TIMEOUT_MS);
     return () => clearTimeout(timeout);
   }, [ready, sms.visible, finish, t]);
 
@@ -223,7 +226,7 @@ function ExamImport({ studentId }: { studentId: string }) {
             injected.current = true;
             queryTimer.current = setTimeout(
               () => finish(false, t("exam.importTimeout")),
-              QUERY_TIMEOUT_MS,
+              EXAM_QUERY_TIMEOUT_MS,
             );
             webview.current?.injectJavaScript(
               withBachelorSession(
