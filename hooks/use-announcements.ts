@@ -24,9 +24,8 @@ export function useNotifications(nowMs: number) {
   const t = useT();
   const current = useAnnouncementStore((s) => s.announcements);
   const readAnnouncements = useAnnouncementStore((s) => s.readAnnouncements);
-  const studentId = useUserBindStore((s) =>
-    isBachelorAccount(s) ? s.studentId : "",
-  );
+  const studentId = useUserBindStore((s) => (s.isBound ? s.studentId : ""));
+  const bachelor = useUserBindStore(isBachelorAccount);
   const academicStudentId = useAcademicNotificationStore((s) => s.studentId);
   const academicRecords = useAcademicNotificationStore((s) => s.records);
 
@@ -49,6 +48,7 @@ export function useNotifications(nowMs: number) {
 
     if (studentId && studentId === academicStudentId) {
       for (const { notice, readAt } of academicRecords) {
+        if (!bachelor && notice.kind !== "course") continue;
         if (readAt !== null) {
           if (nowMs >= getReadNotificationExpiry({}, readAt)) continue;
           readIds.add(notice.id);
@@ -65,6 +65,7 @@ export function useNotifications(nowMs: number) {
   }, [
     academicRecords,
     academicStudentId,
+    bachelor,
     current,
     nowMs,
     readAnnouncements,
@@ -76,7 +77,7 @@ export function useNotifications(nowMs: number) {
 export function setNotificationsRead(ids: readonly string[], read: boolean) {
   useAnnouncementStore.getState().setRead(ids, read);
   const user = useUserBindStore.getState();
-  if (isBachelorAccount(user)) {
+  if (user.isBound && user.studentId) {
     useAcademicNotificationStore.getState().setRead(user.studentId, ids, read);
   }
 }

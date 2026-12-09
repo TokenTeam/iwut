@@ -1,5 +1,11 @@
+import { WEEKDAY_KEYS } from "@/constants/weekdays";
+import { weeksToRanges } from "@/lib/course-weeks";
 import type { Translator } from "@/lib/i18n";
 import type { AppNotification } from "@/lib/notifications";
+import type {
+  CourseChange,
+  CourseMeeting,
+} from "@/services/course-change-notifications";
 import type { ExamImportResult } from "@/services/exam-import";
 import type { Exam } from "@/store/exam";
 import type { Grade } from "@/store/grade";
@@ -11,6 +17,7 @@ type ExamArrangement = Pick<
 
 type AcademicUpdate =
   | { kind: "grade"; course: string }
+  | { kind: "course"; course: string; changes: CourseChange[] }
   | { kind: "examScheduled"; course: string; arrangement: ExamArrangement }
   | {
       kind: "examChanged";
@@ -166,11 +173,104 @@ function formatExamTime({ date, startTime, endTime }: ExamArrangement) {
   return `${date} ${startTime}–${endTime}`;
 }
 
+function formatCourseSchedule(
+  meeting: CourseMeeting,
+  weeks: number[],
+  t: Translator,
+): string {
+  const weekRanges = weeksToRanges(new Set(weeks))
+    .map(([start, end]) => (start === end ? String(start) : `${start}–${end}`))
+    .join(", ");
+  const { day, sectionStart, sectionEnd, startTime, endTime } = meeting;
+  const weekday = t(WEEKDAY_KEYS[day - 1]);
+  const time =
+    startTime && endTime
+      ? `${weekday} · ${startTime}–${endTime}`
+      : t("schedule.weekdayWithSection", {
+          weekday,
+          start: sectionStart,
+          end: sectionEnd,
+        });
+  return `${t("notifications.courseWeeks", { weeks: weekRanges })} · ${time}`;
+}
+
+function formatCourseNotification(
+  {
+    id,
+    startAt,
+    course,
+    changes,
+  }: Extract<AcademicNotification, { kind: "course" }>,
+  t: Translator,
+): AppNotification {
+  const added = changes.every((change) => !change.previous);
+  const removed = changes.every((change) => !change.current);
+  const details = [course];
+  for (const { previous, current, previousWeeks, currentWeeks } of changes) {
+    if (previous && current) {
+      const from = formatCourseSchedule(previous, previousWeeks, t);
+      const to = formatCourseSchedule(current, currentWeeks, t);
+      details.push(
+        from === to
+          ? to
+          : t("notifications.courseFieldChanged", {
+              field: t("schedule.time"),
+              from,
+              to,
+            }),
+      );
+      for (const field of ["room", "teacher"] as const) {
+        if (previous[field] === current[field]) continue;
+        details.push(
+          t("notifications.courseFieldChanged", {
+            field:
+              field === "room" ? t("schedule.room") : t("schedule.teacher"),
+            from: previous[field] || t("notifications.courseUnknown"),
+            to: current[field] || t("notifications.courseUnknown"),
+          }),
+        );
+      }
+      continue;
+    }
+    const meeting = current ?? previous;
+    if (!meeting) continue;
+    const schedule = formatCourseSchedule(
+      meeting,
+      current ? currentWeeks : previousWeeks,
+      t,
+    );
+    const summary = [schedule, meeting.room, meeting.teacher]
+      .filter(Boolean)
+      .join(" · ");
+    details.push(
+      added || removed
+        ? summary
+        : current
+          ? t("notifications.courseAddedDetail", { summary })
+          : t("notifications.courseRemovedDetail", { summary }),
+    );
+  }
+  return {
+    id,
+    startAt,
+    title: added
+      ? t("notifications.courseAdded")
+      : removed
+        ? t("notifications.courseRemoved")
+        : t("notifications.courseChanged"),
+    body: details.join("\n"),
+    url: "/course",
+  };
+}
+
 export function formatAcademicNotification(
   notification: AcademicNotification,
   t: Translator,
 ): AppNotification {
   const { id, startAt, course } = notification;
+
+  if (notification.kind === "course")
+    return formatCourseNotification(notification, t);
 
   if (notification.kind === "grade") {
     return {

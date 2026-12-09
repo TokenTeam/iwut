@@ -8,6 +8,7 @@ import {
   type AcademicNotification,
 } from "@/services/academic-notifications";
 import { withBachelorSession } from "@/services/academic-session";
+import { getCourseNotifications } from "@/services/course-change-notifications";
 import {
   canApplyAutoRefresh,
   canAutoRefreshCourses,
@@ -207,7 +208,16 @@ export function applyAcademicRefreshResult(
     )
       return false;
     store.applyImportedCourses(result.courses, result.termStart, task.origin);
-    useCourseStore.setState({ lastAutoRefreshSuccessAt: Date.now() });
+    const now = Date.now();
+    useCourseStore.setState({ lastAutoRefreshSuccessAt: now });
+    publishNotifications(studentId, "course", () =>
+      getCourseNotifications(
+        store.courses,
+        useCourseStore.getState().courses,
+        result.termStart,
+        now,
+      ),
+    );
     return true;
   }
 
@@ -250,7 +260,7 @@ export function applyAcademicRefreshResult(
 
 function publishNotifications(
   studentId: string,
-  type: "exam" | "grade",
+  type: RefreshTask["type"],
   getNotifications: () => AcademicNotification[],
 ) {
   try {
