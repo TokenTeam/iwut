@@ -3,14 +3,11 @@ import ExpoModulesCore
 import UserNotifications
 
 public class NotificationModule: Module {
-    private let delegateProxy = NotificationDelegateProxy()
-
     public func definition() -> ModuleDefinition {
         Name("Notification")
 
         OnCreate {
             let center = UNUserNotificationCenter.current()
-            center.delegate = self.delegateProxy
             center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         }
 
@@ -223,15 +220,5 @@ public class NotificationModule: Module {
     private func clearAllActivityMappings() {
         guard let defaults = UserDefaults(suiteName: Self.suiteName) else { return }
         defaults.removeObject(forKey: Self.activityMapKey)
-    }
-}
-
-private class NotificationDelegateProxy: NSObject, UNUserNotificationCenterDelegate {
-    func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
-        completionHandler([.banner, .sound])
     }
 }

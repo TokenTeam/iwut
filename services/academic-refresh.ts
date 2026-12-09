@@ -35,6 +35,7 @@ import {
   isGradeRowsMessage,
   normalizeGradeRowsMessage,
 } from "@/services/grade-import";
+import { showAcademicLocalNotifications } from "@/services/notifications/academic";
 import { useAcademicNotificationStore } from "@/store/academic-notifications";
 import { type Course, useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
@@ -264,9 +265,14 @@ function publishNotifications(
   getNotifications: () => AcademicNotification[],
 ) {
   try {
-    useAcademicNotificationStore
+    const added = useAcademicNotificationStore
       .getState()
       .publish(studentId, getNotifications());
+    if (added.length > 0) {
+      void showAcademicLocalNotifications(studentId, added).catch(() => {
+        log.warn("local-notification-failed", { type });
+      });
+    }
   } catch {
     log.warn("notification-failed", { type });
   }

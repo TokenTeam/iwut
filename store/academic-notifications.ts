@@ -13,7 +13,10 @@ interface AcademicNotificationRecord {
 interface AcademicNotificationStore {
   studentId: string;
   records: AcademicNotificationRecord[];
-  publish: (studentId: string, notices: AcademicNotification[]) => void;
+  publish: (
+    studentId: string,
+    notices: AcademicNotification[],
+  ) => AcademicNotification[];
   setRead: (studentId: string, ids: readonly string[], read: boolean) => void;
   clear: () => void;
 }
@@ -24,7 +27,7 @@ export const useAcademicNotificationStore = create<AcademicNotificationStore>()(
       studentId: "",
       records: [],
       publish: (studentId, notices) => {
-        if (notices.length === 0) return;
+        if (notices.length === 0) return [];
         const state = get();
         const now = Date.now();
         const records =
@@ -36,12 +39,15 @@ export const useAcademicNotificationStore = create<AcademicNotificationStore>()(
               )
             : [];
         const ids = new Set(records.map(({ notice }) => notice.id));
+        const added: AcademicNotification[] = [];
         for (const notice of notices) {
           if (ids.has(notice.id)) continue;
           ids.add(notice.id);
+          added.push(notice);
           records.push({ notice, readAt: null });
         }
         set({ studentId, records });
+        return added;
       },
       setRead: (studentId, ids, read) => {
         const state = get();

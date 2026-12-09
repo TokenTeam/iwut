@@ -74,6 +74,7 @@ import {
 import Toast from "react-native-toast-message";
 
 import { AcademicAutoRefresh } from "@/components/layout/academic-auto-refresh";
+import { NotificationNavigation } from "@/components/layout/notification-navigation";
 import { AppBlurTargetProvider } from "@/components/ui/app-blur-target";
 import { UpdateModal } from "@/components/ui/update-modal";
 import { Colors, Themes } from "@/constants/theme";
@@ -303,6 +304,7 @@ function RootLayout() {
           onLayout={onLayoutRootView}
         >
           <AcademicAutoRefresh />
+          <NotificationNavigation />
           <View
             style={{
               flex: 1,

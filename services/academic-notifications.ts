@@ -32,6 +32,10 @@ export type AcademicNotification = AcademicUpdate & {
   startAt: string;
 };
 
+type AcademicAppNotification = AppNotification & {
+  url: "/course" | "/exam" | "/grade";
+};
+
 function hasGrade(grade: Grade) {
   const score = grade.totalScore.trim();
   return (
@@ -202,7 +206,7 @@ function formatCourseNotification(
     changes,
   }: Extract<AcademicNotification, { kind: "course" }>,
   t: Translator,
-): AppNotification {
+): AcademicAppNotification {
   const added = changes.every((change) => !change.previous);
   const removed = changes.every((change) => !change.current);
   const details = [course];
@@ -266,7 +270,7 @@ function formatCourseNotification(
 export function formatAcademicNotification(
   notification: AcademicNotification,
   t: Translator,
-): AppNotification {
+): AcademicAppNotification {
   const { id, startAt, course } = notification;
 
   if (notification.kind === "course")
