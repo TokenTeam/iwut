@@ -101,6 +101,7 @@ const config: ExpoConfig = {
         ] satisfies NonNullable<ExpoConfig["plugins"]>)
       : []),
     "expo-router",
+    ["expo-notifications", { enableRemoteNotifications: false }],
     "expo-app-intents",
     "expo-font",
     "expo-status-bar",
