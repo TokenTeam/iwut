@@ -1,7 +1,18 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { type ComponentProps, useEffect } from "react";
+import {
+  type ComponentProps,
+  type ComponentRef,
+  forwardRef,
+  useEffect,
+} from "react";
+import { View } from "react-native";
+import {
+  InnerScreen,
+  ScreenContext,
+  type ScreenProps,
+} from "react-native-screens";
 
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -11,6 +22,25 @@ import { useSettingsStore } from "@/store/settings";
 import { useStartupStore } from "@/store/startup";
 
 let hasLaunched = false;
+
+const AndroidTabScene = forwardRef<ComponentRef<typeof View>, ScreenProps>(
+  function AndroidTabScene({ activityState, style, children }, ref) {
+    const hidden = activityState === 0;
+    return (
+      <View
+        ref={ref}
+        collapsable={false}
+        style={[style, { opacity: hidden ? 0 : 1 }]}
+        pointerEvents={hidden ? "none" : "auto"}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+      >
+        <ScreenContext.Provider value={InnerScreen}>
+          {children}
+        </ScreenContext.Provider>
+      </View>
+    );
+  },
+);
 
 const TAB_COLORS = {
   home: "#007AFF",
@@ -57,7 +87,7 @@ export default function TabLayout() {
     }
   }, []);
 
-  return (
+  const tabs = (
     <Tabs
       backBehavior="none"
       detachInactiveScreens={false}
@@ -152,5 +182,12 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+  );
+
+  if (process.env.EXPO_OS !== "android") return tabs;
+  return (
+    <ScreenContext.Provider value={AndroidTabScene}>
+      {tabs}
+    </ScreenContext.Provider>
   );
 }
