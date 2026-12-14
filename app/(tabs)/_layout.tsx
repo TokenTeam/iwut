@@ -8,6 +8,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useT } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
+import { useStartupStore } from "@/store/startup";
 
 let hasLaunched = false;
 
@@ -45,6 +46,7 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme === "dark" ? "dark" : "light"];
   const haptic = useHaptics();
+  const warmAllTabs = useStartupStore((state) => state.warmAllTabs);
 
   useEffect(() => {
     if (!hasLaunched) {
@@ -63,6 +65,7 @@ export default function TabLayout() {
         tabPress: () => haptic(),
       }}
       screenOptions={{
+        lazy: !warmAllTabs,
         tabBarActiveTintColor: theme.tint,
         headerShown: false,
         sceneStyle: { backgroundColor: "transparent" },

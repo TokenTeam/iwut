@@ -45,6 +45,7 @@ import {
 } from "@/lib/schedule-grid";
 import type { Course } from "@/store/course";
 import { useScheduleStore } from "@/store/schedule";
+import { useStartupStore } from "@/store/startup";
 
 import { useAppBlurProps } from "@/components/ui/app-blur-target";
 import { CourseDetailModal } from "./course-detail-modal";
@@ -377,8 +378,9 @@ function WeekPager({
   onReady?: () => void;
 }) {
   const isFocused = useIsFocused();
-  const [initialWeek, setInitialWeek] = useState(isFocused ? week : null);
-  if (isFocused && initialWeek === null) setInitialWeek(week);
+  const warmup = useStartupStore((state) => state.warmAllTabs);
+  const [initialWeek, setInitialWeek] = useState<number | null>(null);
+  if ((isFocused || warmup) && initialWeek === null) setInitialWeek(week);
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const pagerRef = useRef<PagerView>(null);
   const draggingRef = useRef(false);

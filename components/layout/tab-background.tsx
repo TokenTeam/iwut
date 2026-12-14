@@ -1,6 +1,5 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useSegments } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import {
   useSafeAreaFrame,
@@ -17,10 +16,11 @@ const styles = StyleSheet.create({
 
 export function TabBackground({
   windowAnchor = "top",
+  isCourseTab = false,
 }: {
   windowAnchor?: "top" | "bottom";
+  isCourseTab?: boolean;
 }) {
-  const segments = useSegments();
   const backgroundImageUri = useScheduleStore((s) => s.backgroundImageUri);
   const backgroundImageOpacity = useScheduleStore(
     (s) => s.backgroundImageOpacity,
@@ -31,7 +31,6 @@ export function TabBackground({
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useSafeAreaFrame();
-  const isCourseTab = segments[0] === "(tabs)" && segments.at(1) === "course";
 
   if (!backgroundImageUri) return null;
 

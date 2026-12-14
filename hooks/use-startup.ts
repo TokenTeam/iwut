@@ -46,6 +46,15 @@ export function useStartup({
   }, [assetsReady, inTabs, needsOnboarding]);
 
   useEffect(() => {
+    if (!released || !inTabs || needsOnboarding) return;
+    const startup = useStartupStore.getState();
+    if (startup.warmAllTabs) return;
+    // 首屏显示后再挂载剩余 Tab 和课表周次滚轮组件
+    const idle = requestIdleCallback(startup.requestAllTabs);
+    return () => cancelIdleCallback(idle);
+  }, [released, inTabs, needsOnboarding]);
+
+  useEffect(() => {
     if (!rootLaidOut || released) return;
     // 隐藏页未能完成布局时也要释放启动屏
     const timer = setTimeout(() => setTimedOut(true), RENDER_WAIT_MS);

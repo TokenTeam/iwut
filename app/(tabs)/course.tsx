@@ -110,7 +110,7 @@ function TabContent({
           updateLayout("height", event.nativeEvent.layout.height);
         }}
       >
-        <TabBackground />
+        <TabBackground isCourseTab />
         <SafeAreaView
           pointerEvents="none"
           edges={{ bottom: true }}
@@ -152,7 +152,7 @@ function TabContent({
 
   return (
     <View style={{ flex: 1 }}>
-      <TabBackground />
+      <TabBackground isCourseTab />
       {enabled ? children : null}
     </View>
   );

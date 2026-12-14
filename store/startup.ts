@@ -25,17 +25,20 @@ export function getWarmupBottomInset(
 
 interface StartupStore {
   tabsRequested: boolean;
+  warmAllTabs: boolean;
   homeReady: boolean;
   courseReady: boolean;
   viewport: TabViewport | null;
   setViewport: (viewport: TabViewport) => void;
   requestTabs: () => void;
+  requestAllTabs: () => void;
   markHomeReady: () => void;
   markCourseReady: () => void;
 }
 
 export const useStartupStore = create<StartupStore>((set) => ({
   tabsRequested: false,
+  warmAllTabs: false,
   homeReady: false,
   courseReady: false,
   viewport: null,
@@ -59,6 +62,7 @@ export const useStartupStore = create<StartupStore>((set) => ({
     }),
   requestTabs: () =>
     set((state) => (state.tabsRequested ? state : { tabsRequested: true })),
+  requestAllTabs: () => set({ warmAllTabs: true }),
   markHomeReady: () =>
     set((state) => (state.homeReady ? state : { homeReady: true })),
   markCourseReady: () =>
