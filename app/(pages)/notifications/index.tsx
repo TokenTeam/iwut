@@ -48,8 +48,7 @@ const READ_SECTION = "_read-section";
 const READ_FADE_IN_DELAY_MS = 50;
 const READ_FADE_IN_MS = 170;
 const READ_FADE_OUT_MS = 100;
-const CARD_CLASS =
-  "rounded-[22px] border border-neutral-200/70 bg-neutral-50 dark:border-neutral-700/50 dark:bg-neutral-800";
+const CARD_CLASS = "rounded-2xl bg-white dark:bg-neutral-800";
 const styles = StyleSheet.create({
   list: { flex: 1, minHeight: 0 },
   listContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
@@ -282,7 +281,7 @@ export default function NotificationsScreen() {
                 accessibilityValue={{
                   text: t("notifications.readCount", { n: read.length }),
                 }}
-                className="min-h-12 flex-row items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/70 px-4 py-2 active:bg-neutral-200 dark:border-neutral-800 dark:bg-neutral-800/40 dark:active:bg-neutral-800"
+                className="min-h-12 flex-row items-center gap-2 rounded-2xl bg-white px-4 py-2 active:bg-neutral-100 dark:bg-neutral-800 dark:active:bg-neutral-700"
                 onPress={toggleReadSection}
               >
                 <Text className="min-w-0 flex-1 text-sm font-medium text-neutral-700 dark:text-neutral-300">
@@ -316,36 +315,42 @@ export default function NotificationsScreen() {
             : null;
 
           const content = (
-            <View className="gap-1.5 px-4 py-3.5">
-              <View className="flex-row items-center gap-2">
-                <Ionicons
-                  accessible={false}
-                  importantForAccessibility="no"
-                  name="megaphone-outline"
-                  size={16}
-                  color={isDark ? "#facc15" : "#ca8a04"}
-                />
+            <View className="gap-2 p-4">
+              <View className="flex-row items-start gap-2">
                 <Text
-                  numberOfLines={1}
-                  className={`min-w-0 flex-1 text-base font-semibold ${
+                  className={`min-w-0 flex-1 text-base leading-[21px] ${
                     unreadItem
-                      ? "text-neutral-900 dark:text-neutral-50"
-                      : "text-neutral-700 dark:text-neutral-200"
+                      ? "font-bold text-neutral-900 dark:text-neutral-50"
+                      : "font-semibold text-neutral-700 dark:text-neutral-200"
                   }`}
                 >
                   {item.title}
                 </Text>
-                {date && (
-                  <Text
-                    numberOfLines={1}
-                    className="max-w-[42%] text-right text-xs tabular-nums text-neutral-500 dark:text-neutral-400"
-                  >
-                    {date}
-                  </Text>
+                {(unreadItem || date || linkKind) && (
+                  <View className="min-h-[21px] max-w-[45%] flex-row items-center gap-1.5">
+                    {unreadItem && (
+                      <View className="h-2 w-2 rounded-full bg-blue-500 dark:bg-blue-400" />
+                    )}
+                    {date && (
+                      <Text className="shrink text-right text-xs tabular-nums text-neutral-500 dark:text-neutral-400">
+                        {date}
+                      </Text>
+                    )}
+                    {linkKind && (
+                      <Ionicons
+                        accessible={false}
+                        importantForAccessibility="no"
+                        name={
+                          linkKind === "external"
+                            ? "open-outline"
+                            : "chevron-forward"
+                        }
+                        size={15}
+                        color={isDark ? "#a3a3a3" : "#737373"}
+                      />
+                    )}
+                  </View>
                 )}
-                <View
-                  className={`h-1.5 w-1.5 rounded-full ${unreadItem ? "bg-blue-500" : "bg-transparent"}`}
-                />
               </View>
               {item.body ? (
                 <Text className="text-sm leading-5 text-neutral-700 dark:text-neutral-300">

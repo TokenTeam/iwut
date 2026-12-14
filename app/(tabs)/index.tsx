@@ -11,7 +11,13 @@ import {
 } from "react-native";
 import type PagerView from "react-native-pager-view";
 import { type PagerViewOnPageSelectedEvent } from "react-native-pager-view";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseDetailModal } from "@/components/layout/course-detail-modal";
@@ -59,6 +65,12 @@ import { useExamStore } from "@/store/exam";
 import { useScheduleStore } from "@/store/schedule";
 import { useStartupStore } from "@/store/startup";
 import { useUserBindStore } from "@/store/user-bind";
+
+const UPDATE_KEYS = {
+  course: "home.courseUpdate",
+  exam: "home.examUpdate",
+  grade: "home.gradeUpdate",
+} as const;
 
 type GreetingSlot = {
   start: number;
@@ -217,7 +229,32 @@ export default function HomeScreen() {
   const activeAnnouncements = useActiveAnnouncements(nowMs);
   const dismissedIds = useAnnouncementStore((s) => s.dismissedIds);
   const { notifications, readIds } = useNotifications(nowMs);
-  const unreadCount = notifications.filter(({ id }) => !readIds.has(id)).length;
+  const unread = notifications.filter(({ id }) => !readIds.has(id));
+  const unreadCount = unread.length;
+  const topic = unread.find((item) => item.academicTopic)?.academicTopic;
+  const updateText = topic ? t(UPDATE_KEYS[topic]) : null;
+  const openNotifications = () => {
+    haptic();
+    router.push("/notifications");
+  };
+  const previousCount = useRef(unreadCount);
+  const reducedMotion = useReducedMotion();
+  const badgeScale = useSharedValue(1);
+  useEffect(() => {
+    if (unreadCount > previousCount.current && !reducedMotion) {
+      badgeScale.set(0.9);
+      badgeScale.set(
+        withTiming(1, {
+          duration: 200,
+          easing: Easing.bezier(0.23, 1, 0.32, 1),
+        }),
+      );
+    }
+    previousCount.current = unreadCount;
+  }, [badgeScale, reducedMotion, unreadCount]);
+  const badgeStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: badgeScale.get() }],
+  }));
   const bannerAnnouncements = useMemo(
     () => getBannerAnnouncements(activeAnnouncements, dismissedIds),
     [activeAnnouncements, dismissedIds],
@@ -541,33 +578,64 @@ export default function HomeScreen() {
                         }
                       : undefined
                   }
-                  className="h-11 w-11 items-center justify-center active:opacity-60"
-                  onPress={() => {
-                    haptic();
-                    router.push("/notifications");
-                  }}
+                  className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+                  onPress={openNotifications}
                 >
-                  <Ionicons
-                    name="notifications-outline"
-                    size={25}
-                    color={isDark ? "#e5e5e5" : "#404040"}
-                  />
-                  {unreadCount > 0 && (
-                    <View className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500 dark:border-neutral-900" />
+                  {unreadCount > 0 ? (
+                    <Animated.View
+                      className="min-h-9 flex-row items-center gap-1.5 rounded-full bg-[#dbeafe] px-3 dark:bg-[#1e3a5f]"
+                      style={badgeStyle}
+                    >
+                      <Ionicons
+                        accessible={false}
+                        name="notifications"
+                        size={19}
+                        color="#3b82f6"
+                      />
+                      <Text className="text-base font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </Text>
+                    </Animated.View>
+                  ) : (
+                    <Ionicons
+                      name="notifications-outline"
+                      size={25}
+                      color={isDark ? "#e5e5e5" : "#404040"}
+                    />
                   )}
                 </Pressable>
                 <HomeMenu isDark={isDark} />
               </View>
             </View>
-            <Text
-              className={`mt-1.5 text-base ${
-                hasBgImage
-                  ? "text-neutral-500 dark:text-neutral-400"
-                  : "text-neutral-400 dark:text-neutral-500"
-              }`}
-            >
-              {greeting.sub}
-            </Text>
+            {updateText ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${updateText} · ${t("notifications.title")}`}
+                className="mt-1.5 flex-row items-center gap-1 self-start active:opacity-60"
+                hitSlop={{ top: 8, bottom: 10, left: 8, right: 8 }}
+                onPress={openNotifications}
+              >
+                <Text className="shrink text-base font-medium text-blue-600 dark:text-blue-400">
+                  {updateText}
+                </Text>
+                <Ionicons
+                  accessible={false}
+                  name="chevron-forward"
+                  size={16}
+                  color={isDark ? "#60a5fa" : "#2563eb"}
+                />
+              </Pressable>
+            ) : (
+              <Text
+                className={`mt-1.5 text-base ${
+                  hasBgImage
+                    ? "text-neutral-500 dark:text-neutral-400"
+                    : "text-neutral-400 dark:text-neutral-500"
+                }`}
+              >
+                {greeting.sub}
+              </Text>
+            )}
             <View className="mt-3 flex-row items-center gap-1.5">
               <Ionicons
                 name="calendar-outline"

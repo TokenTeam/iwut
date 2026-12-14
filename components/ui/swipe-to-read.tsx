@@ -98,6 +98,9 @@ export function SwipeToRead({
   const cardStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: offset.get() }],
   }));
+  const actionBackgroundStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.abs(offset.get()) / 8),
+  }));
   const leftStyle = useAnimatedStyle(() => ({
     opacity: offset.get() > 0 ? 1 : 0,
   }));
@@ -123,15 +126,16 @@ export function SwipeToRead({
   return (
     <GestureDetector gesture={pan} touchAction="pan-y">
       <View
-        className="overflow-hidden rounded-[22px] bg-green-100 dark:bg-green-950"
+        className="overflow-hidden rounded-2xl"
         collapsable={false}
         onLayout={({ nativeEvent }) => width.set(nativeEvent.layout.width)}
       >
-        <View
+        <Animated.View
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          className="absolute inset-0 flex-row items-center justify-between px-4"
+          className="absolute inset-0 flex-row items-center justify-between bg-green-100 px-4 dark:bg-green-950"
+          style={actionBackgroundStyle}
         >
           <Animated.View
             className="max-w-[48%] flex-row items-center gap-1.5"
@@ -145,7 +149,7 @@ export function SwipeToRead({
           >
             {action}
           </Animated.View>
-        </View>
+        </Animated.View>
         <Animated.View style={cardStyle}>{children}</Animated.View>
       </View>
     </GestureDetector>

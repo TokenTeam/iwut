@@ -2,7 +2,10 @@ import { useMemo } from "react";
 
 import { isBachelorAccount } from "@/lib/bachelor-account";
 import { useT } from "@/lib/i18n";
-import { getReadNotificationExpiry } from "@/lib/notifications";
+import {
+  getReadNotificationExpiry,
+  type AppNotification,
+} from "@/lib/notifications";
 import { formatAcademicNotification } from "@/services/academic-notifications";
 import {
   getActiveAnnouncements,
@@ -35,10 +38,9 @@ export function useNotifications(nowMs: number) {
       .filter(({ announcement }) => !currentIds.has(announcement.id))
       .map(({ announcement }) => announcement);
     const readIds = new Set(Object.keys(readAnnouncements));
-    const notifications = getActiveAnnouncements(
-      [...current, ...retained],
-      nowMs,
-    )
+    const notifications: (AppNotification & {
+      academicTopic?: "grade" | "course" | "exam";
+    })[] = getActiveAnnouncements([...current, ...retained], nowMs)
       .filter((announcement) => {
         if (!Object.hasOwn(readAnnouncements, announcement.id)) return true;
         const { readAt } = readAnnouncements[announcement.id];
@@ -53,7 +55,13 @@ export function useNotifications(nowMs: number) {
           if (nowMs >= getReadNotificationExpiry({}, readAt)) continue;
           readIds.add(notice.id);
         }
-        notifications.push(formatAcademicNotification(notice, t));
+        notifications.push({
+          ...formatAcademicNotification(notice, t),
+          academicTopic:
+            notice.kind === "grade" || notice.kind === "course"
+              ? notice.kind
+              : "exam",
+        });
       }
     }
 
