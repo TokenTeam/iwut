@@ -23,7 +23,6 @@ import {
   loginLabSystem,
   type LabCaptcha,
 } from "@/services/course-import/lab-import";
-import { syncWidgetData } from "@/services/widget-sync";
 import { useCourseStore } from "@/store/course";
 import { useUserBindStore } from "@/store/user-bind";
 
@@ -153,7 +152,6 @@ function LabImportBody({
       }
 
       setLabCourses(courses);
-      syncWidgetData().catch(() => {});
       Toast.show({
         type: "success",
         text1: t("course.importSuccess"),

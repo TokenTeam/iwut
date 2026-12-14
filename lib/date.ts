@@ -96,6 +96,10 @@ export function getShanghaiDateIndex(ms: number): number {
   return Math.floor((ms + SHANGHAI_OFFSET_MS) / DAY_MS);
 }
 
+export function getNextShanghaiMidnight(ms: number): number {
+  return (getShanghaiDateIndex(ms) + 1) * DAY_MS - SHANGHAI_OFFSET_MS;
+}
+
 export function getTermWeekMonthLabel(
   termStart: string,
   week: number,

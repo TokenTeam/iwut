@@ -2,7 +2,17 @@ import { Platform } from "expo";
 import * as Network from "expo-network";
 import TcpSocket from "react-native-tcp-socket";
 
-export async function isNetworkAvailable(): Promise<boolean> {
+let pendingCheck: Promise<boolean> | undefined;
+
+/** 公告和更新检查并发时共用一次探测，完成后不缓存网络状态 */
+export function isNetworkAvailable(): Promise<boolean> {
+  pendingCheck ??= checkNetwork().finally(() => {
+    pendingCheck = undefined;
+  });
+  return pendingCheck;
+}
+
+async function checkNetwork(): Promise<boolean> {
   try {
     const state = await Network.getNetworkStateAsync();
 

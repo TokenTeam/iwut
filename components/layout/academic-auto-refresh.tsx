@@ -32,6 +32,7 @@ import {
 } from "@/services/course-import/session-cleanup";
 import { useCourseStore } from "@/store/course";
 import { useSettingsStore } from "@/store/settings";
+import { useStartupStore } from "@/store/startup";
 import { useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("AcademicAutoRefresh");
@@ -51,6 +52,7 @@ type ScheduledRun = AcademicRefreshRun & {
 
 export function AcademicAutoRefresh() {
   const [section] = useSegments();
+  const warmAllTabs = useStartupStore((state) => state.warmAllTabs);
   const enabled = useSettingsStore((s) => s.autoRefreshCourses);
   const isBound = useUserBindStore((s) => s.isBound);
   const studentId = useUserBindStore((s) => s.studentId);
@@ -100,7 +102,7 @@ export function AcademicAutoRefresh() {
   }, [resetAuthentication]);
 
   useEffect(() => {
-    if (!allowed || section !== "(tabs)" || run) return;
+    if (!warmAllTabs || !allowed || section !== "(tabs)" || run) return;
     let active = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const start = async () => {
@@ -127,12 +129,27 @@ export function AcademicAutoRefresh() {
         retryTimer = setTimeout(() => void start(), nextRetry - now);
       }
     };
-    void start();
+    // Tab 预载提交后再让出一帧，避免 WebView 与首屏同时初始化
+    let idle: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      idle = requestIdleCallback(() => void start(), { timeout: 3000 });
+    });
     return () => {
       active = false;
+      cancelAnimationFrame(frame);
+      if (idle !== undefined) cancelIdleCallback(idle);
       clearTimeout(retryTimer);
     };
-  }, [allowed, bachelor, origin, run, section, studentId, termStart]);
+  }, [
+    allowed,
+    bachelor,
+    origin,
+    run,
+    section,
+    studentId,
+    termStart,
+    warmAllTabs,
+  ]);
 
   const finish = useCallback(() => setRun(null), []);
   const recordResult = useCallback(

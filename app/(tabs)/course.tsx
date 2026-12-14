@@ -44,7 +44,7 @@ import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
-import { useMinuteNow } from "@/hooks/use-minute-now";
+import { useShanghaiDay } from "@/hooks/use-minute-now";
 import { MAX_WEEK } from "@/lib/course-weeks";
 import { getCurrentDayOfWeek, getCurrentWeek, isVacation } from "@/lib/date";
 import { useT } from "@/lib/i18n";
@@ -159,7 +159,7 @@ function TabContent({
 }
 
 export default function CourseScreen() {
-  useMinuteNow();
+  useShanghaiDay();
   const [scheduleReady, setScheduleReady] = useState(false);
   const handleScheduleReady = useCallback(() => {
     setScheduleReady(true);
@@ -410,9 +410,9 @@ export default function CourseScreen() {
           <Pressable
             className="min-w-12 max-w-20 items-center"
             style={{
-              opacity: week !== getCurrentWeek(termStart) ? 1 : 0,
+              opacity: week !== currentWeek ? 1 : 0,
             }}
-            disabled={week === getCurrentWeek(termStart)}
+            disabled={week === currentWeek}
             onPress={() => {
               haptic();
               setWeek(getCurrentWeek(termStart));

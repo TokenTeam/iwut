@@ -89,7 +89,6 @@ import {
 } from "@/services/calendar-sync";
 import { syncCourseDnd } from "@/services/course-dnd";
 import {
-  initNotificationChannel,
   registerBackgroundRefresh,
   scheduleWeeklyReminders,
   showUpcomingLiveActivity,
@@ -134,7 +133,7 @@ function RootLayout() {
     ...MaterialIcons.font,
     ...Feather.font,
   });
-  const onLayoutRootView = useStartup({
+  const { onRootLayout: onLayoutRootView, released } = useStartup({
     assetsReady: fontsLoaded || !!fontError,
     routeReady: segments.length > 0,
     inTabs: segments[0] === "(tabs)",
@@ -152,10 +151,20 @@ function RootLayout() {
     );
   }, [themeMode]);
 
+  const widgetChanged = useRef(false);
   useEffect(() => {
-    useUpdateStore.getState().check();
-    useAnnouncementStore.getState().fetch();
-  }, []);
+    if (!released) return;
+    void useAnnouncementStore.getState().fetch();
+    void useUpdateStore.getState().check();
+    const idle = requestIdleCallback(
+      () => {
+        // 启动期间的课程变更交给后续的订阅同步
+        if (!widgetChanged.current) void syncWidgetData().catch(() => {});
+      },
+      { timeout: 3000 },
+    );
+    return () => cancelIdleCallback(idle);
+  }, [released]);
 
   useEffect(() => {
     const firstSegment = segments[0] as string | undefined;
@@ -184,7 +193,6 @@ function RootLayout() {
   }, [completeOnboarding, courseCount, isBound, onboardingCompleted, segments]);
 
   useEffect(() => {
-    initNotificationChannel().catch(() => {});
     scheduleWeeklyReminders().catch(() => {});
     const { courseReminder, examReminder } = useSettingsStore.getState();
     if (courseReminder || examReminder) {
@@ -192,7 +200,6 @@ function RootLayout() {
     } else {
       unregisterBackgroundRefresh().catch(() => {});
     }
-    showUpcomingLiveActivity().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -242,14 +249,14 @@ function RootLayout() {
       if (Platform.OS === "android") {
         refreshSystemLocale();
       }
+      if (!released) return;
       void useAnnouncementStore.getState().fetch();
       void useUpdateStore.getState().check();
     });
     return () => sub.remove();
-  }, []);
+  }, [released]);
 
   useEffect(() => {
-    syncWidgetData().catch(() => {});
     // 合并短时间内的课程变更后同步
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const unsub = useCourseStore.subscribe((state, prev) => {
@@ -257,6 +264,7 @@ function RootLayout() {
         state.courses !== prev.courses ||
         state.termStart !== prev.termStart
       ) {
+        widgetChanged.current = true;
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           debounceTimer = null;

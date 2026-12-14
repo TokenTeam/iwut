@@ -28,7 +28,7 @@ import { AnnouncementBanner } from "@/components/ui/announcement-banner";
 import { getDayLabels } from "@/constants/weekdays";
 import {
   useActiveAnnouncements,
-  useNotifications,
+  useNotificationSummary,
 } from "@/hooks/use-announcements";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
@@ -228,10 +228,7 @@ export default function HomeScreen() {
   const nowMs = useMinuteNow();
   const activeAnnouncements = useActiveAnnouncements(nowMs);
   const dismissedIds = useAnnouncementStore((s) => s.dismissedIds);
-  const { notifications, readIds } = useNotifications(nowMs);
-  const unread = notifications.filter(({ id }) => !readIds.has(id));
-  const unreadCount = unread.length;
-  const topic = unread.find((item) => item.academicTopic)?.academicTopic;
+  const { unreadCount, topic } = useNotificationSummary(activeAnnouncements);
   const updateText = topic ? t(UPDATE_KEYS[topic]) : null;
   const openNotifications = () => {
     haptic();
@@ -283,25 +280,24 @@ export default function HomeScreen() {
   const vacation = isVacation(termStart);
 
   const now = new Date(nowMs);
-  const dayIdx = getCurrentDayOfWeek();
+  const today = getCurrentDayOfWeek();
+  const week = getCurrentWeek(termStart);
   const dayLabels = getDayLabels();
   const month = now.getMonth() + 1;
   const date = now.getDate();
   const dateContext = vacation
     ? t("home.vacationContext", {
-        weekday: dayLabels[dayIdx - 1],
+        weekday: dayLabels[today - 1],
         m: month,
         d: date,
       })
     : t("home.weekContext", {
-        week: getCurrentWeek(termStart),
-        weekday: dayLabels[dayIdx - 1],
+        week,
+        weekday: dayLabels[today - 1],
         m: month,
         d: date,
       });
 
-  const week = getCurrentWeek(termStart);
-  const today = getCurrentDayOfWeek();
   const tomorrowDay = getTomorrowDayOfWeek();
   const tomorrowWeek = getTomorrowWeek(termStart);
 
@@ -351,10 +347,15 @@ export default function HomeScreen() {
   );
   const hasCourses = courses.length > 0;
 
-  const finishedCount = useMemo(
-    () => todayCourses.filter((c) => isCourseFinished(c, nowMs)).length,
-    [todayCourses, nowMs],
-  );
+  const { finishedCount, firstUpcomingIdx } = useMemo(() => {
+    let finishedCount = 0;
+    let firstUpcomingIdx = -1;
+    todayCourses.forEach((course, index) => {
+      if (isCourseFinished(course, nowMs)) finishedCount++;
+      else if (firstUpcomingIdx === -1) firstUpcomingIdx = index;
+    });
+    return { finishedCount, firstUpcomingIdx };
+  }, [todayCourses, nowMs]);
 
   const allTodayFinished =
     todayCourses.length > 0 && finishedCount === todayCourses.length;
@@ -444,11 +445,6 @@ export default function HomeScreen() {
       transform: [{ translateX: x }],
     };
   });
-
-  const firstUpcomingIdx = useMemo(
-    () => todayCourses.findIndex((c) => !isCourseFinished(c, nowMs)),
-    [todayCourses, nowMs],
-  );
 
   const [initialCourseIndex] = useState(() => Math.max(firstUpcomingIdx, 0));
   const [loadedDays, setLoadedDays] = useState({

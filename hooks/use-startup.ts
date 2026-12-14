@@ -50,7 +50,7 @@ export function useStartup({
     const startup = useStartupStore.getState();
     if (startup.warmAllTabs) return;
     // 首屏显示后再挂载剩余 Tab 和课表周次滚轮组件
-    const idle = requestIdleCallback(startup.requestAllTabs);
+    const idle = requestIdleCallback(startup.requestAllTabs, { timeout: 2000 });
     return () => cancelIdleCallback(idle);
   }, [released, inTabs, needsOnboarding]);
 
@@ -91,5 +91,5 @@ export function useStartup({
     };
   }, [activeTab, assetsReady, canRelease, released, rootLaidOut, timedOut]);
 
-  return onRootLayout;
+  return { onRootLayout, released };
 }

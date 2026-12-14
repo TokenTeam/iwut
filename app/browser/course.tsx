@@ -37,7 +37,6 @@ import {
   getCourseImportPage,
   normalizeCourseImportMessage,
 } from "@/services/course-import/webview-import";
-import { syncWidgetData } from "@/services/widget-sync";
 import { useCourseStore } from "@/store/course";
 import { useUserBindStore } from "@/store/user-bind";
 
@@ -295,7 +294,6 @@ export default function CourseImportScreen() {
           type: importType,
           studentId: useUserBindStore.getState().studentId,
         });
-        syncWidgetData().catch(() => {});
         finish(true);
       }
     },

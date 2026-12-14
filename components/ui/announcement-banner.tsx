@@ -15,6 +15,7 @@ import Animated, { LinearTransition } from "react-native-reanimated";
 
 import { ANNOUNCEMENT_STYLES } from "@/constants/announcement";
 import { useHaptics } from "@/hooks/use-haptics";
+import { useVisibleEffect } from "@/hooks/use-visible-effect";
 import { useT } from "@/lib/i18n";
 import type { Announcement } from "@/services/announcements";
 import { useAnnouncementStore } from "@/store/announcements";
@@ -54,17 +55,19 @@ export function AnnouncementBanner({
     }
   }, [idsKey, width]);
 
-  useEffect(() => {
-    if (announcements.length <= 1 || width === 0) return;
-    const id = setInterval(() => {
-      if (Date.now() < pausedUntilRef.current) return;
-      if (expandedIdsRef.current.size > 0) return;
-      const next = (activeIdxRef.current + 1) % announcements.length;
-      setActiveIdx(next);
-      scrollRef.current?.scrollTo({ x: next * width, animated: true });
-    }, AUTO_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [announcements.length, width]);
+  useVisibleEffect(
+    useCallback(() => {
+      if (announcements.length <= 1 || width === 0) return;
+      const id = setInterval(() => {
+        if (Date.now() < pausedUntilRef.current) return;
+        if (expandedIdsRef.current.size > 0) return;
+        const next = (activeIdxRef.current + 1) % announcements.length;
+        setActiveIdx(next);
+        scrollRef.current?.scrollTo({ x: next * width, animated: true });
+      }, AUTO_INTERVAL_MS);
+      return () => clearInterval(id);
+    }, [announcements.length, width]),
+  );
 
   const handleExpandedChange = useCallback((id: string, expanded: boolean) => {
     if (expanded) {

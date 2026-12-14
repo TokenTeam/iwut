@@ -134,7 +134,6 @@ function reserveReminderId(baseId: number, scheduledIds: Set<number>): number {
 
 TaskManager.defineTask(BACKGROUND_TASK_NAME, async () => {
   try {
-    await initNotificationChannel();
     await scheduleWeeklyReminders();
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
@@ -160,7 +159,7 @@ export async function unregisterBackgroundRefresh(): Promise<void> {
   await BackgroundTask.unregisterTaskAsync(BACKGROUND_TASK_NAME);
 }
 
-export async function initNotificationChannel(): Promise<void> {
+async function initNotificationChannel(): Promise<void> {
   if (Platform.OS === "android") {
     // Android 已有通知渠道的名称和描述不会随语言切换更新
     await createChannel(
@@ -272,14 +271,13 @@ async function doScheduleWeeklyReminders(): Promise<void> {
   const { courseReminder, examReminder, reminderMinutes } =
     useSettingsStore.getState();
 
-  // iOS 重排通知时保留当前实时活动
-  await initNotificationChannel();
-  await cancelScheduled();
-
-  const scheduledIds = new Set<number>();
-  const now = Date.now();
-
   try {
+    // iOS 重排通知时保留当前实时活动
+    await initNotificationChannel();
+    await cancelScheduled();
+
+    const scheduledIds = new Set<number>();
+    const now = Date.now();
     if (courseReminder) {
       await scheduleCourseReminders(scheduledIds, reminderMinutes, now);
     }

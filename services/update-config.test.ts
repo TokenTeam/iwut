@@ -8,6 +8,7 @@ mock.module("expo-application", () => ({
 }));
 mock.module("expo-updates", () => ({ channel: "preview" }));
 mock.module("react-native", () => ({ Platform: { OS: "android" } }));
+mock.module("@/lib/network", () => ({ isNetworkAvailable: async () => true }));
 
 let stored: unknown = null;
 mock.module("@/lib/storage", () => ({
