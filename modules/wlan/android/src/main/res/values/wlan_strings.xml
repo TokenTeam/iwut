@@ -1,4 +1,10 @@
 <resources>
+  <string name="wlan_tile_label">校园网</string>
+  <string name="wlan_tile_ready">点击连接</string>
+  <string name="wlan_tile_connecting">正在连接…</string>
+  <string name="wlan_tile_connected">连接成功</string>
+  <string name="wlan_tile_online">网络畅通</string>
+  <string name="wlan_tile_failed">连接失败</string>
   <string name="wlan_shortcut_label">校园网连接</string>
   <string name="wlan_no_credentials">请先在掌上吾理中设置校园网账号和密码</string>
   <string name="wlan_connected">校园网连接成功</string>

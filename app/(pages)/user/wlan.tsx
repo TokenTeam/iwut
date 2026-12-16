@@ -3,6 +3,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Stack } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -29,7 +30,7 @@ import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useT } from "@/lib/i18n";
 import { openPermissionSettings } from "@/lib/permission-settings";
 import { reportError } from "@/lib/report";
-import { login, requestPinnedShortcut } from "@/modules/wlan";
+import { login, requestAddTile, requestPinnedShortcut } from "@/modules/wlan";
 import { useWlanStore } from "@/store/wlan";
 
 const CONNECT_ICON_LAYER = {
@@ -57,6 +58,7 @@ export default function WlanScreen() {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [clearVisible, setClearVisible] = useState(false);
   const [shortcutSettingsVisible, setShortcutSettingsVisible] = useState(false);
+  const requestingTile = useRef(false);
   const [connecting, setConnecting] = useState(false);
   const connectionProgress = useSharedValue(0);
   const spinnerRotation = useSharedValue(0);
@@ -201,6 +203,30 @@ export default function WlanScreen() {
     }
   };
 
+  const handleAddTile = async () => {
+    if (requestingTile.current) return;
+    requestingTile.current = true;
+    try {
+      const result = await requestAddTile();
+      if (result === "not-added") return;
+      if (result === "added" || result === "already-added") {
+        Toast.show({
+          type: result === "added" ? "success" : "info",
+          text1: t(
+            result === "added" ? "wlan.tileAdded" : "wlan.tileAlreadyAdded",
+          ),
+          position: "bottom",
+        });
+        return;
+      }
+    } catch (error) {
+      reportError(error, { module: "wlan-tile" });
+    } finally {
+      requestingTile.current = false;
+    }
+    Alert.alert(t("wlan.addTile"), t("wlan.tileInstructions"));
+  };
+
   const handleAddShortcut = async () => {
     try {
       const requested = await requestPinnedShortcut();
@@ -298,6 +324,12 @@ export default function WlanScreen() {
               iconBg="#007AFF"
               label={t("wlan.addShortcut")}
               onPress={handleAddShortcut}
+            />
+            <MenuItem
+              icon="grid-view"
+              iconBg="#34C759"
+              label={t("wlan.addTile")}
+              onPress={handleAddTile}
             />
             <MenuItem
               icon="settings"

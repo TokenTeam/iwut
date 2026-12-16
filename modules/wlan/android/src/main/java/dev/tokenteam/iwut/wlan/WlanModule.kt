@@ -1,9 +1,14 @@
 package dev.tokenteam.iwut.wlan
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -39,6 +44,36 @@ class WlanModule : Module() {
             val credentials = WlanCredentialStore(context).load()
                 ?: return@AsyncFunction mapOf("status" to "no-credentials")
             WlanAuthenticator(context).login(credentials).toMap()
+        }
+
+        AsyncFunction("requestAddTile") { promise: Promise ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                promise.resolve("unsupported")
+                return@AsyncFunction
+            }
+            val activity = appContext.currentActivity
+            val manager = activity?.getSystemService(StatusBarManager::class.java)
+            if (activity == null || manager == null) {
+                promise.resolve("unsupported")
+                return@AsyncFunction
+            }
+            try {
+                manager.requestAddTileService(
+                    ComponentName(activity, WlanTileService::class.java),
+                    activity.getString(R.string.wlan_tile_label),
+                    Icon.createWithResource(activity, R.drawable.ic_wlan_tile),
+                    activity.mainExecutor
+                ) { result ->
+                    promise.resolve(when (result) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "added"
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "already-added"
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "not-added"
+                        else -> "error"
+                    })
+                }
+            } catch (_: RuntimeException) {
+                promise.resolve("error")
+            }
         }
 
         AsyncFunction("requestPinnedShortcut") {

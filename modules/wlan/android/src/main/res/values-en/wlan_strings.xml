@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="wlan_tile_label">Campus Wi-Fi</string>
+    <string name="wlan_tile_ready">Tap to sign in</string>
+    <string name="wlan_tile_connecting">Signing in…</string>
+    <string name="wlan_tile_connected">Connected</string>
+    <string name="wlan_tile_online">Already online</string>
+    <string name="wlan_tile_failed">Sign-in failed</string>
     <string name="wlan_shortcut_label">Campus Wi-Fi</string>
     <string name="wlan_no_credentials">Set up your campus Wi-Fi account in iWUT first.</string>
     <string name="wlan_connected">Campus Wi-Fi connected.</string>
