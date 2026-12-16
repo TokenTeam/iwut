@@ -9,6 +9,7 @@ import { syncWidgetLang } from "@/services/widget-sync";
 
 interface SettingsStore {
   hapticFeedback: boolean;
+  predictiveBackEnabled: boolean;
   openCourseOnLaunch: boolean;
   autoRefreshCourses: boolean;
   courseReminder: boolean;
@@ -19,6 +20,7 @@ interface SettingsStore {
   syncedCalendarIds: string[];
   language: Lang;
   setHapticFeedback: (value: boolean) => void;
+  setPredictiveBackEnabled: (value: boolean) => void;
   setOpenCourseOnLaunch: (value: boolean) => void;
   setAutoRefreshCourses: (value: boolean) => void;
   setCourseReminder: (value: boolean) => void;
@@ -34,6 +36,7 @@ export const useSettingsStore = create<SettingsStore>()(
   persist(
     (set) => ({
       hapticFeedback: true,
+      predictiveBackEnabled: true,
       openCourseOnLaunch: false,
       autoRefreshCourses: false,
       courseReminder: false,
@@ -44,6 +47,8 @@ export const useSettingsStore = create<SettingsStore>()(
       syncedCalendarIds: [],
       language: "system",
       setHapticFeedback: (value: boolean) => set({ hapticFeedback: value }),
+      setPredictiveBackEnabled: (value: boolean) =>
+        set({ predictiveBackEnabled: value }),
       setOpenCourseOnLaunch: (value: boolean) =>
         set({ openCourseOnLaunch: value }),
       setAutoRefreshCourses: (value: boolean) =>

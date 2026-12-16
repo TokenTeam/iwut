@@ -83,6 +83,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
+    predictiveBackGestureEnabled: true,
     package: IS_DEV ? "dev.tokenteam.iwut.dev" : "dev.tokenteam.iwut",
     adaptiveIcon: {
       backgroundColor: "#FFFFFF",

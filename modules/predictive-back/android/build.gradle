@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.tokenteam.iwut'
+
+expoModule {
+  canBePublished = false
+}
+
+android {
+  namespace "dev.tokenteam.iwut.back"
+}
+
+dependencies {
+  implementation "androidx.activity:activity:1.13.0"
+  implementation "androidx.fragment:fragment:1.8.9"
+  implementation project(":react-native-screens")
+  implementation "com.facebook.react:react-android"
+}

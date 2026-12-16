@@ -50,6 +50,12 @@ export default function SettingsScreen() {
   const t = useT();
   const haptic = useHaptics();
   const { highlight } = useLocalSearchParams<{ highlight?: string }>();
+  const predictiveBackEnabled = useSettingsStore(
+    (s) => s.predictiveBackEnabled,
+  );
+  const setPredictiveBackEnabled = useSettingsStore(
+    (s) => s.setPredictiveBackEnabled,
+  );
   const hapticFeedback = useSettingsStore((s) => s.hapticFeedback);
   const setHapticFeedback = useSettingsStore((s) => s.setHapticFeedback);
   const openCourseOnLaunch = useSettingsStore((s) => s.openCourseOnLaunch);
@@ -340,6 +346,20 @@ export default function SettingsScreen() {
         contentContainerClassName="px-4 pt-4"
       >
         <MenuGroup title={t("settings.interaction")}>
+          {Platform.OS === "android" && Platform.Version >= 33 && (
+            <MenuItem
+              icon="arrow-back"
+              iconBg="#007AFF"
+              label={t("settings.predictiveBack")}
+              showArrow={false}
+              right={
+                <Switch
+                  value={predictiveBackEnabled}
+                  onValueChange={setPredictiveBackEnabled}
+                />
+              }
+            />
+          )}
           <MenuItem
             icon="vibration"
             iconBg="#AF52DE"

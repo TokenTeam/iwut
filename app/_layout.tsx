@@ -60,10 +60,16 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFonts } from "expo-font";
 import { Observe, ObserveRoot } from "expo-observe";
-import { Stack, ThemeProvider, router, useSegments } from "expo-router";
+import {
+  Stack,
+  ThemeProvider,
+  router,
+  useCanGoBack,
+  useSegments,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { AppState, Appearance, Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
@@ -83,6 +89,7 @@ import { useStartup } from "@/hooks/use-startup";
 import { refreshSystemLocale, t } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/report";
+import { predictiveBack } from "@/modules/predictive-back";
 import {
   clearSyncedCalendarData,
   syncCoursesToCalendar,
@@ -123,6 +130,23 @@ function RootLayout() {
   const colorScheme = useColorScheme();
   const themeMode = useThemeStore((s) => s.themeMode);
   const segments = useSegments();
+  const canGoBack = useCanGoBack();
+  const predictiveBackEnabled = useSettingsStore(
+    (s) => s.predictiveBackEnabled,
+  );
+  const rootBack =
+    segments[0] === "(tabs)" && !canGoBack ? predictiveBackEnabled : null;
+  const previewBack =
+    predictiveBackEnabled && canGoBack && segments[0] === "(pages)";
+
+  useLayoutEffect(() => {
+    if (predictiveBack?.configure) {
+      void predictiveBack.configure(rootBack === true, previewBack);
+    } else {
+      void predictiveBack?.setRootEnabled(rootBack);
+    }
+  }, [rootBack, previewBack]);
+
   const onboardingCompleted = useOnboardingStore((s) => s.completed);
   const completeOnboarding = useOnboardingStore((s) => s.complete);
   const isBound = useUserBindStore((s) => s.isBound);
