@@ -17,7 +17,7 @@ const config: ExpoConfig = {
         ? "掌上吾理 Dev"
         : "掌上吾理",
   slug: "iwut",
-  version: "0.3.35",
+  version: "0.3.36",
   githubUrl: "https://github.com/TokenTeam/iwut",
   runtimeVersion: {
     policy: "appVersion",
