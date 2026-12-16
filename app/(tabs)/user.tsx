@@ -25,7 +25,11 @@ import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useT } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
 import { useDeveloperOptionsStore } from "@/store/developer-options";
-import { useUserBindStore } from "@/store/user-bind";
+import {
+  hasSyncedProfile,
+  needsProfileSync,
+  useUserBindStore,
+} from "@/store/user-bind";
 
 const HEADER_GRADIENT = {
   light: ["#5aa0f0", "#6f7af5"] as const,
@@ -255,7 +259,9 @@ function UnboundHero() {
 
 function BoundHero() {
   const t = useT();
-  const studentId = useUserBindStore((s) => s.studentId);
+  const studentId = useUserBindStore((s) =>
+    hasSyncedProfile(s) ? s.studentId : "",
+  );
   const studentName = useUserBindStore((s) => s.studentName);
   const college = useUserBindStore((s) => s.college);
   const eduLevel = useUserBindStore((s) => s.eduLevel);
@@ -283,9 +289,11 @@ function BoundHero() {
               {meta}
             </Text>
           ) : null}
-          <Text style={styles.heroSubtle} numberOfLines={1}>
-            {studentId}
-          </Text>
+          {!!studentId && (
+            <Text style={styles.heroSubtle} numberOfLines={1}>
+              {studentId}
+            </Text>
+          )}
         </View>
         <Pressable
           style={({ pressed }) => [
@@ -324,6 +332,7 @@ export default function UserScreen() {
   const t = useT();
   const isDark = useColorScheme() === "dark";
   const developerOptionsEnabled = useDeveloperOptionsStore((s) => s.enabled);
+  const showProfileSync = useUserBindStore(needsProfileSync);
   return (
     <View className="flex-1 bg-neutral-100 dark:bg-neutral-900">
       <HeaderSection isDark={isDark}>
@@ -339,6 +348,16 @@ export default function UserScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View className="px-4">
+          {showProfileSync && (
+            <MenuGroup>
+              <MenuItem
+                icon="sync"
+                iconBg="#FF9500"
+                label={t("user.profileSyncRequired")}
+                href="/browser/bind"
+              />
+            </MenuGroup>
+          )}
           <MenuGroup title={t("user.menuTools")}>
             <MenuItem
               icon="wifi"

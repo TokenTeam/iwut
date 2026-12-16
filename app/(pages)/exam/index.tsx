@@ -20,6 +20,7 @@ import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { TabBackground } from "@/components/layout/tab-background";
 import { getDayLabels } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useAcademicImport } from "@/hooks/use-academic-import";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useMinuteNow } from "@/hooks/use-minute-now";
@@ -477,10 +478,7 @@ function ExamResults({ studentId }: { studentId: string }) {
   const { position, handler: pagerScrollHandler } = usePagerPosition();
   const activeIndex = TAB_KEYS.findIndex((item) => item.key === tab);
 
-  const importExams = () => {
-    haptic();
-    router.push("/browser/exam");
-  };
+  const importExams = useAcademicImport("/browser/exam");
 
   const goToPage = useCallback(
     (index: number) => {

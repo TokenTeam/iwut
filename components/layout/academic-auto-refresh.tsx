@@ -33,7 +33,7 @@ import {
 import { useCourseStore } from "@/store/course";
 import { useSettingsStore } from "@/store/settings";
 import { useStartupStore } from "@/store/startup";
-import { useUserBindStore } from "@/store/user-bind";
+import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("AcademicAutoRefresh");
 const RETRY_DELAY_MS = 120000;
@@ -54,7 +54,7 @@ export function AcademicAutoRefresh() {
   const [section] = useSegments();
   const warmAllTabs = useStartupStore((state) => state.warmAllTabs);
   const enabled = useSettingsStore((s) => s.autoRefreshCourses);
-  const isBound = useUserBindStore((s) => s.isBound);
+  const profileReady = useUserBindStore(hasSyncedProfile);
   const studentId = useUserBindStore((s) => s.studentId);
   const bachelor = useUserBindStore(isBachelorAccount);
   const origin = useCourseStore((s) => s.importOrigin);
@@ -71,7 +71,7 @@ export function AcademicAutoRefresh() {
     section !== "browser" &&
     appState === "active" &&
     enabled &&
-    isBound &&
+    profileReady &&
     !manualImportActive;
 
   useEffect(() => {

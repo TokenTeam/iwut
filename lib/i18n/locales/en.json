@@ -254,6 +254,9 @@
   },
   "user": {
     "bindTitle": "Link campus account",
+    "profileSyncRequired": "Sync your profile again",
+    "profileSyncTitle": "Sync profile",
+    "profileSyncHint": "Go to Profile and sync your information first",
     "bindSubtitle": "Sign in to campus services automatically after linking",
     "unbindTitle": "Unlink account",
     "unbindDesc": "Are you sure you want to unlink your campus account?",

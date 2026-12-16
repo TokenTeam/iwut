@@ -45,7 +45,7 @@ import {
   normalizeExamRowsMessage,
 } from "@/services/exam-import";
 import { useExamStore } from "@/store/exam";
-import { useUserBindStore } from "@/store/user-bind";
+import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("ExamImport");
 const PROGRESS_STRIPES = Array.from({ length: 24 }, (_, i) => i);
@@ -55,7 +55,7 @@ const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
 
 export default function ExamImportScreen() {
   const studentId = useUserBindStore((user) =>
-    isBachelorAccount(user) ? user.studentId : "",
+    hasSyncedProfile(user) && isBachelorAccount(user) ? user.studentId : "",
   );
   if (!studentId) return <Redirect href="/" />;
   return <ExamImport key={studentId} studentId={studentId} />;

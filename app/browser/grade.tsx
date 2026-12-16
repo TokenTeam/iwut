@@ -44,7 +44,7 @@ import {
   normalizeGradeRowsMessage,
 } from "@/services/grade-import";
 import { useGradeStore } from "@/store/grade";
-import { useUserBindStore } from "@/store/user-bind";
+import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
 const PROGRESS_STRIPES = Array.from({ length: 24 }, (_, index) => index);
 const PROGRESS_STRIPE_WIDTH = 12;
@@ -53,7 +53,7 @@ const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
 
 export default function GradeSyncScreen() {
   const studentId = useUserBindStore((user) =>
-    isBachelorAccount(user) ? user.studentId : "",
+    hasSyncedProfile(user) && isBachelorAccount(user) ? user.studentId : "",
   );
   if (!studentId) return <Redirect href="/" />;
   return <GradeSync key={studentId} studentId={studentId} />;

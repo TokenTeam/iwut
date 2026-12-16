@@ -37,11 +37,11 @@ import {
 } from "@/services/grade-import";
 import { showAcademicLocalNotifications } from "@/services/notifications/academic";
 import { useAcademicNotificationStore } from "@/store/academic-notifications";
-import { type Course, useCourseStore } from "@/store/course";
+import { useCourseStore, type Course } from "@/store/course";
 import { useExamStore } from "@/store/exam";
 import { useGradeStore } from "@/store/grade";
 import { useSettingsStore } from "@/store/settings";
-import { useUserBindStore } from "@/store/user-bind";
+import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("AcademicAutoRefresh");
 const COURSE_QUERY_TIMEOUT_MS = 45000;
@@ -92,8 +92,7 @@ export function getAcademicRefreshRun(
     lastAutoRefreshSuccessAt,
     manualImportActive,
   } = useCourseStore.getState();
-  if (!enabled || !user.isBound || !user.studentId || manualImportActive)
-    return null;
+  if (!enabled || !hasSyncedProfile(user) || manualImportActive) return null;
 
   const tasks: RefreshTask[] = [];
   if (
@@ -187,7 +186,7 @@ export function applyAcademicRefreshResult(
   if (
     !useSettingsStore.getState().autoRefreshCourses ||
     useCourseStore.getState().manualImportActive ||
-    !user.isBound ||
+    !hasSyncedProfile(user) ||
     user.studentId !== studentId
   )
     return false;

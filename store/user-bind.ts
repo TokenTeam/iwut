@@ -12,21 +12,23 @@ import { useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
 import { useGradeStore } from "@/store/grade";
 
-interface UserBindStore {
-  isBound: boolean;
+export interface StudentProfile {
   studentId: string;
   studentName: string;
   cardId: string;
   college: string;
   eduLevel: string;
+}
+
+interface UserBindStore extends StudentProfile {
+  isBound: boolean;
+  username: string;
   bind: (
-    studentId: string,
-    studentName: string,
+    username: string,
     password: string,
-    cardId: string,
-    college: string,
-    eduLevel: string,
+    profile: StudentProfile,
   ) => Promise<void>;
+  verifyStudentId: (username: string, profile: StudentProfile) => boolean;
   unbind: () => Promise<void>;
   getCredentials: () => Promise<{
     username: string;
@@ -34,43 +36,58 @@ interface UserBindStore {
   } | null>;
 }
 
+export function needsProfileSync(user: UserBindStore) {
+  return user.isBound && !user.username;
+}
+
+export function hasSyncedProfile(user: UserBindStore) {
+  return user.isBound && !!user.username && !!user.studentId;
+}
+
 export const useUserBindStore = create<UserBindStore>()(
   persist(
     (set, get) => ({
       isBound: false,
+      username: "",
       studentId: "",
       studentName: "",
       cardId: "",
       college: "",
       eduLevel: "",
 
-      bind: async (
-        studentId,
-        studentName,
-        password,
-        cardId,
-        college,
-        eduLevel,
-      ) => {
+      bind: async (username, password, profile) => {
         // 密码写入成功后再标记绑定
         await SecureStore.setItemAsync("zhlgd_password", password);
-        if (get().studentId !== studentId) {
+        if (get().studentId !== profile.studentId) {
           useAcademicNotificationStore.getState().clear();
         }
-        set({
-          isBound: true,
-          studentId,
-          studentName,
-          cardId,
-          college,
-          eduLevel,
-        });
+        set({ isBound: true, username, ...profile });
+      },
+
+      verifyStudentId: (username, { studentId, studentName, cardId }) => {
+        const user = get();
+        if (
+          !needsProfileSync(user) ||
+          user.studentId !== username ||
+          studentName !== user.studentName ||
+          (user.cardId && cardId !== user.cardId)
+        )
+          return false;
+        const { importOrigin } = useCourseStore.getState();
+        if (studentId !== username && importOrigin?.studentId === username) {
+          useCourseStore.setState({
+            importOrigin: { ...importOrigin, studentId },
+          });
+        }
+        set({ username, studentId });
+        return true;
       },
 
       unbind: async () => {
         useCourseStore.getState().clearImportOrigin();
         set({
           isBound: false,
+          username: "",
           studentId: "",
           studentName: "",
           cardId: "",
@@ -88,11 +105,12 @@ export const useUserBindStore = create<UserBindStore>()(
       },
 
       getCredentials: async () => {
-        const { isBound, studentId } = get();
+        const { isBound, username, studentId } = get();
         if (!isBound || !studentId) return null;
         const password = await SecureStore.getItemAsync("zhlgd_password");
         if (!password) return null;
-        return { username: studentId, password };
+        // v0.3.36 以前版本把登录账号保存在 studentId，此处需要兼容旧版
+        return { username: username || studentId, password };
       },
     }),
     {
@@ -100,6 +118,7 @@ export const useUserBindStore = create<UserBindStore>()(
       storage: zustandStorage,
       partialize: (state) => ({
         isBound: state.isBound,
+        username: state.username,
         studentId: state.studentId,
         studentName: state.studentName,
         cardId: state.cardId,

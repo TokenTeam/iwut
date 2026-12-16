@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Redirect, router, Stack } from "expo-router";
+import { Redirect, Stack } from "expo-router";
 import ChevronDown from "lucide/dist/esm/icons/chevron-down.mjs";
 import ChevronUp from "lucide/dist/esm/icons/chevron-up.mjs";
 import { useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import { TabBackground } from "@/components/layout/tab-background";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useAcademicImport } from "@/hooks/use-academic-import";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { isBachelorAccount } from "@/lib/bachelor-account";
@@ -381,10 +382,7 @@ function GradeResults({ studentId }: { studentId: string }) {
       grades: gradesByTerm.get(term) ?? [],
     }));
   }, [activeTerm, grades, terms]);
-  const syncGrades = () => {
-    haptic();
-    router.push("/browser/grade");
-  };
+  const syncGrades = useAcademicImport("/browser/grade");
 
   return (
     <View className="flex-1">
