@@ -1,8 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
-import Menu from "lucide/dist/esm/icons/menu.mjs";
-import X from "lucide/dist/esm/icons/x.mjs";
 import {
   type ReactNode,
   startTransition,
@@ -367,15 +365,13 @@ export default function CourseScreen() {
               setShowDrawer((visible) => !visible);
             }}
           >
-            {/* 返回页面时重建图标，避免残留旧的绘制状态 */}
-            {isFocused && (
-              <MorphingIcon
-                icon={showDrawer ? X : Menu}
-                size={24}
-                color={iconColor}
-                strokeWidth={2}
-              />
-            )}
+            <MorphingIcon
+              icon="menu"
+              active={isFocused && showDrawer}
+              animate={isFocused}
+              size={24}
+              color={iconColor}
+            />
           </Pressable>
 
           <View className="flex-1 flex-row items-center justify-center">

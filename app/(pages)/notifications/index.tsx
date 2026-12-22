@@ -1,8 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList } from "@shopify/flash-list";
 import { router, Stack } from "expo-router";
-import ChevronDown from "lucide/dist/esm/icons/chevron-down.mjs";
-import ChevronUp from "lucide/dist/esm/icons/chevron-up.mjs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -296,7 +294,8 @@ export default function NotificationsScreen() {
                   className="h-6 w-6 items-center justify-center"
                 >
                   <MorphingIcon
-                    icon={readExpanded ? ChevronUp : ChevronDown}
+                    icon="chevron"
+                    active={readExpanded}
                     size={16}
                     color={isDark ? "#a3a3a3" : "#737373"}
                   />

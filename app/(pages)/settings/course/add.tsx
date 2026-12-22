@@ -2,8 +2,6 @@ import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { RangeSlider } from "@react-native-assets/slider";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import ChevronDown from "lucide/dist/esm/icons/chevron-down.mjs";
-import ChevronUp from "lucide/dist/esm/icons/chevron-up.mjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -790,7 +788,8 @@ function SlotCard({
           </Text>
         </View>
         <MorphingIcon
-          icon={expanded ? ChevronUp : ChevronDown}
+          icon="chevron"
+          active={expanded}
           size={16}
           color={isDark ? "#525252" : "#a3a3a3"}
           style={{ marginLeft: 10 }}

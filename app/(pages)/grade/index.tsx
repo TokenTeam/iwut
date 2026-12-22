@@ -1,7 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Redirect, Stack } from "expo-router";
-import ChevronDown from "lucide/dist/esm/icons/chevron-down.mjs";
-import ChevronUp from "lucide/dist/esm/icons/chevron-up.mjs";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -93,7 +91,8 @@ function GradeHeader({
             </Text>
             {hasTerms && (
               <MorphingIcon
-                icon={termPickerVisible ? ChevronUp : ChevronDown}
+                icon="chevron"
+                active={termPickerVisible}
                 size={17}
                 color={isDark ? "#737373" : "#a3a3a3"}
               />

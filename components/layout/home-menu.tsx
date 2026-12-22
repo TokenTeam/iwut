@@ -1,7 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
-import CirclePlus from "lucide/dist/esm/icons/circle-plus.mjs";
-import CircleX from "lucide/dist/esm/icons/circle-x.mjs";
 import { type ComponentProps, useCallback, useRef, useState } from "react";
 import {
   Modal,
@@ -82,15 +80,13 @@ export function HomeMenu({ isDark }: Readonly<{ isDark: boolean }>) {
         accessibilityRole="button"
         accessibilityState={{ expanded: isOpen }}
       >
-        {/* 返回页面时重建图标，避免残留旧的绘制状态 */}
-        {isFocused && (
-          <MorphingIcon
-            icon={isOpen ? CircleX : CirclePlus}
-            size={26}
-            color={isDark ? "#e5e5e5" : "#404040"}
-            strokeWidth={2}
-          />
-        )}
+        <MorphingIcon
+          icon="circle-plus"
+          active={isFocused && isOpen}
+          animate={isFocused}
+          size={26}
+          color={isDark ? "#e5e5e5" : "#404040"}
+        />
         {hasUpdate && (
           <View className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500 dark:border-neutral-900" />
         )}
