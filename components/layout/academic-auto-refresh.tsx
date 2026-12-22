@@ -26,8 +26,10 @@ import {
 } from "@/services/academic-refresh";
 import { ACADEMIC_LOGIN_TIMEOUT_MS } from "@/services/academic-session";
 import {
+  clearAcademicCache,
   clearCourseImportSession,
   registerAcademicAutoRefresh,
+  stopAcademicWebView,
   waitForAcademicSession,
 } from "@/services/course-import/session-cleanup";
 import { useCourseStore } from "@/store/course";
@@ -36,7 +38,18 @@ import { useStartupStore } from "@/store/startup";
 import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("AcademicAutoRefresh");
-const RETRY_DELAY_MS = 120000;
+const RETRY_MINUTES = [2, 5, 15, 30];
+const traceCache = Platform.OS === "android" && (__DEV__ || IS_DEV);
+
+async function logCacheSizes(phase: "before" | "before-clear" | "after-clear") {
+  try {
+    const { getAndroidCacheSizes } = await import("@/modules/diagnostics");
+    const bytes = await getAndroidCacheSizes();
+    if (bytes) log.debug("cache-bytes", { phase, ...bytes });
+  } catch {
+    log.debug("cache-snapshot-unavailable", { phase });
+  }
+}
 
 type AuthenticationFailure =
   "password-rejected" | "interaction-required" | "credentials-unavailable";
@@ -62,12 +75,13 @@ export function AcademicAutoRefresh() {
   const manualImportActive = useCourseStore((s) => s.manualImportActive);
   const [appState, setAppState] = useState(AppState.currentState);
   const [run, setRun] = useState<ScheduledRun | null>(null);
-  const retryAt = useRef(new Map<RefreshTask["type"], number>());
+  const retries = useRef(
+    new Map<RefreshTask["type"], { at: number; failures: number }>(),
+  );
   const authenticationBlock = useRef<AuthenticationFailure | undefined>(
     undefined,
   );
   const allowed =
-    Platform.OS !== "web" &&
     section !== "browser" &&
     appState === "active" &&
     enabled &&
@@ -75,14 +89,14 @@ export function AcademicAutoRefresh() {
     !manualImportActive;
 
   useEffect(() => {
-    retryAt.current.clear();
+    retries.current.clear();
     authenticationBlock.current = undefined;
   }, [studentId, enabled]);
 
   const resetAuthentication = useCallback(() => {
     authenticationBlock.current = undefined;
-    for (const [type, time] of retryAt.current) {
-      if (time === Infinity) retryAt.current.delete(type);
+    for (const [type, { at }] of retries.current) {
+      if (at === Infinity) retries.current.delete(type);
     }
   }, []);
 
@@ -112,9 +126,13 @@ export function AcademicAutoRefresh() {
       if (!nextRun) return;
       const now = Date.now();
       const tasks = nextRun.tasks.filter(
-        ({ type }) => (retryAt.current.get(type) ?? 0) <= now,
+        ({ type }) => (retries.current.get(type)?.at ?? 0) <= now,
       );
       if (tasks.length) {
+        if (traceCache) {
+          await logCacheSizes("before");
+          if (!active || AppState.currentState !== "active") return;
+        }
         setRun({
           ...nextRun,
           tasks,
@@ -123,7 +141,9 @@ export function AcademicAutoRefresh() {
         return;
       }
       const nextRetry = Math.min(
-        ...nextRun.tasks.map(({ type }) => retryAt.current.get(type) ?? now),
+        ...nextRun.tasks.map(
+          ({ type }) => retries.current.get(type)?.at ?? now,
+        ),
       );
       if (Number.isFinite(nextRetry)) {
         retryTimer = setTimeout(() => void start(), nextRetry - now);
@@ -155,12 +175,18 @@ export function AcademicAutoRefresh() {
   const recordResult = useCallback(
     (type: RefreshTask["type"], result: TaskResult) => {
       if (result.reason === "success") {
-        retryAt.current.delete(type);
+        retries.current.delete(type);
       } else if (result.authenticationFailure) {
         authenticationBlock.current = result.authenticationFailure;
-        retryAt.current.set(type, Infinity);
+        retries.current.set(type, { at: Infinity, failures: 0 });
       } else {
-        retryAt.current.set(type, Date.now() + RETRY_DELAY_MS);
+        const failures = retries.current.get(type)?.failures ?? 0;
+        const minutes =
+          RETRY_MINUTES[Math.min(failures, RETRY_MINUTES.length - 1)];
+        retries.current.set(type, {
+          at: Date.now() + minutes * 60_000,
+          failures: failures + 1,
+        });
       }
     },
     [],
@@ -207,6 +233,8 @@ function RefreshQueue({
     if (closed.current) return closed.current;
     stopTask.current?.();
     closed.current = clearCourseImportSession();
+    // clearCache 没有完成回调，使用延迟采来样观察磁盘变化
+    if (traceCache) setTimeout(() => void logCacheSizes("after-clear"), 1500);
     return closed.current;
   }, []);
 
@@ -236,7 +264,8 @@ function RefreshQueue({
       if (closed.current) return;
       onResult(task.type, result);
       if (index + 1 === run.tasks.length) {
-        finish();
+        if (traceCache) void logCacheSizes("before-clear").then(finish);
+        else finish();
       } else {
         setCurrent({
           index: index + 1,
@@ -292,15 +321,14 @@ function RefreshWebView({
     stopped.current = true;
     clearTimeout(injectTimer.current);
     clearTimeout(phaseTimer.current);
-    try {
-      webview.current?.stopLoading();
-    } catch {
-      return;
-    }
+    stopAcademicWebView(webview.current);
   }, []);
 
   useLayoutEffect(() => {
-    registerStopTask(stop);
+    registerStopTask(() => {
+      stop();
+      clearAcademicCache(webview.current);
+    });
     return () => {
       registerStopTask(null);
       stop();

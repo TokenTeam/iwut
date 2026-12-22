@@ -1,5 +1,6 @@
 import CookieManager from "@preeternal/react-native-cookie-manager";
 import { Platform } from "react-native";
+import type { WebView } from "react-native-webview";
 
 import { reportError } from "@/lib/report";
 
@@ -7,6 +8,27 @@ let cleanup: Promise<void> | undefined;
 type SessionHandoff = "manual-session" | "background";
 
 let stopAutoRefresh: ((reason: SessionHandoff) => Promise<void>) | undefined;
+
+export function stopAcademicWebView(view: WebView | null) {
+  try {
+    view?.stopLoading();
+  } catch (error) {
+    reportError(error, { module: "course-session-cleanup", action: "stop" });
+  }
+}
+
+export function clearAcademicCache(view: WebView | null) {
+  try {
+    view?.clearCache(true);
+  } catch (error) {
+    reportError(error, { module: "course-session-cleanup", action: "cache" });
+  }
+}
+
+export function disposeAcademicWebView(view: WebView | null) {
+  stopAcademicWebView(view);
+  clearAcademicCache(view);
+}
 
 export function registerAcademicAutoRefresh(
   stop: (reason: SessionHandoff) => Promise<void>,

@@ -10,18 +10,57 @@ import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.util.SizeF
+import android.webkit.WebView
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
 
 class DiagnosticsModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("Diagnostics")
+
+        AsyncFunction("clearWebViewCache") {
+            val view = WebView(requireNotNull(appContext.reactContext))
+            try {
+                view.clearCache(true)
+            } finally {
+                view.destroy()
+            }
+        }.runOnQueue(Queues.MAIN)
+
+        AsyncFunction("getResourceCacheBytes") {
+            val cache = requireNotNull(appContext.reactContext).cacheDir
+            File(cache, "image_manager_disk_cache").sizeBytes() +
+                File(cache, "WebView/Default/HTTP Cache").sizeBytes() +
+                File(cache, "WebView/Cache").sizeBytes()
+        }
+
+        AsyncFunction("getCacheSizes") {
+            val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction null
+            val cache = context.cacheDir
+            val external = context.externalCacheDir
+            val webView = File(context.applicationInfo.dataDir, "app_webview")
+            mapOf(
+                "cache" to cache.sizeBytes(),
+                "webViewCache" to File(cache, "WebView").sizeBytes(),
+                "imageCache" to File(cache, "image_manager_disk_cache").sizeBytes(),
+                "externalCache" to external?.sizeBytes(),
+                "logs" to external?.let { File(it, "logs").sizeBytes() },
+                "webViewData" to webView.sizeBytes(),
+            )
+        }
 
         AsyncFunction("getNativeDiagnostics") {
             val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction null
             collectDiagnostics(context)
         }
     }
+
+    private fun File.sizeBytes(): Long = canonicalFile.walkTopDown()
+        .onEnter { it.canonicalFile == it.absoluteFile }
+        .filter { it.isFile }
+        .sumOf { it.length() }
 
     private fun collectDiagnostics(context: Context): Map<String, Any?> {
         val packageManager = context.packageManager

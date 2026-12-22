@@ -223,6 +223,7 @@ function LabImportBody({
           {captcha ? (
             <Image
               source={{ uri: captcha.image }}
+              cachePolicy="none"
               style={{ width: 120, height: 48 }}
               contentFit="contain"
             />

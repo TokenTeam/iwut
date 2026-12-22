@@ -1027,50 +1027,28 @@ function SlotCard({
                           : "courseAdd.endTime",
                       )}
                     </Text>
-                    {Platform.OS === "web" ? (
-                      <TextInput
-                        value={slot[field] ?? ""}
-                        onChangeText={(value) => updateTime(field, value)}
-                        placeholder="HH:mm"
-                        accessibilityLabel={t(
-                          field === "startTime"
-                            ? "courseAdd.startTime"
-                            : "courseAdd.endTime",
-                        )}
-                        maxLength={5}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t(field === "startTime" ? "courseAdd.startTime" : "courseAdd.endTime")} ${slot[field] ?? ""}`}
+                      onPress={() =>
+                        setEditingTime(editingTime === field ? null : field)
+                      }
+                      hitSlop={8}
+                      style={{
+                        minHeight: 24,
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text
                         style={{
                           color: inputColor,
-                          paddingHorizontal: 0,
-                          paddingVertical: 0,
-                          minHeight: 24,
                           fontSize: 16,
                           fontVariant: ["tabular-nums"],
                         }}
-                      />
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${t(field === "startTime" ? "courseAdd.startTime" : "courseAdd.endTime")} ${slot[field] ?? ""}`}
-                        onPress={() =>
-                          setEditingTime(editingTime === field ? null : field)
-                        }
-                        hitSlop={8}
-                        style={{
-                          minHeight: 24,
-                          justifyContent: "center",
-                        }}
                       >
-                        <Text
-                          style={{
-                            color: inputColor,
-                            fontSize: 16,
-                            fontVariant: ["tabular-nums"],
-                          }}
-                        >
-                          {slot[field]}
-                        </Text>
-                      </Pressable>
-                    )}
+                        {slot[field]}
+                      </Text>
+                    </Pressable>
                   </View>
                 ))}
               </View>
@@ -1126,7 +1104,7 @@ function SlotCard({
               </>
             )}
           </View>
-          {slot.timeMode === "time" && editingTime && Platform.OS !== "web" && (
+          {slot.timeMode === "time" && editingTime && (
             <DateTimePicker
               value={
                 new Date(

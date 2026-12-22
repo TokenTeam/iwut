@@ -89,6 +89,7 @@ import { useStartup } from "@/hooks/use-startup";
 import { refreshSystemLocale, t } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/report";
+import { cleanExpiredExports } from "@/lib/sharing";
 import { predictiveBack } from "@/modules/predictive-back";
 import {
   clearSyncedCalendarData,
@@ -184,6 +185,7 @@ function RootLayout() {
       () => {
         // 启动期间的课程变更交给后续的订阅同步
         if (!widgetChanged.current) void syncWidgetData().catch(() => {});
+        cleanExpiredExports();
       },
       { timeout: 3000 },
     );

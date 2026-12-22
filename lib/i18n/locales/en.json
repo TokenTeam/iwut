@@ -309,6 +309,7 @@
     "exportLogs": "Export logs",
     "clearCacheTitle": "Clear cache",
     "clearCacheDesc": "This will clear cached and temporary data. Saved content won't be affected.",
+    "cacheClearRequested": "Cleanup requested. The size may take a moment to update.",
     "clearCacheConfirm": "Clear",
     "cacheCleared": "Cache cleared",
     "clearCacheFailed": "Failed to clear",

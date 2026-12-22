@@ -1,10 +1,34 @@
 import ExpoModulesCore
+import SDWebImage
 import UIKit
+import WebKit
 import WidgetKit
 
 public class DiagnosticsModule: Module {
     public func definition() -> ModuleDefinition {
         Name("Diagnostics")
+
+        AsyncFunction("clearWebViewCache") { (promise: Promise) in
+            let types: Set<String> = [
+                WKWebsiteDataTypeDiskCache,
+                WKWebsiteDataTypeMemoryCache,
+                WKWebsiteDataTypeFetchCache
+            ]
+            WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {
+                promise.resolve(nil)
+            }
+        }.runOnQueue(.main)
+
+        AsyncFunction("getResourceCacheBytes") { () -> Double in
+            let images = Double(SDImageCache.shared.totalDiskSize())
+            guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            else { return images }
+
+            let webKit = caches.appendingPathComponent("WebKit")
+            return images
+                + Self.cacheBytes(in: webKit.appendingPathComponent("NetworkCache"))
+                + Self.cacheBytes(in: webKit.appendingPathComponent("CacheStorage"))
+        }
 
         AsyncFunction("getNativeDiagnostics") { (promise: Promise) in
             let display = self.collectDisplayDiagnostics()
@@ -29,6 +53,23 @@ public class DiagnosticsModule: Module {
                 }
             }
         }.runOnQueue(.main)
+    }
+
+    private static func cacheBytes(in directory: URL) -> Double {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
+        guard let files = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: Array(keys),
+            errorHandler: { _, _ in true }
+        ) else { return 0 }
+
+        var bytes = 0.0
+        for case let url as URL in files {
+            guard let values = try? url.resourceValues(forKeys: keys),
+                  values.isRegularFile == true else { continue }
+            bytes += Double(values.fileSize ?? 0)
+        }
+        return bytes
     }
 
     private func collectDisplayDiagnostics() -> [String: Any]? {

@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/report";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
+import { disposeAcademicWebView } from "@/services/course-import/session-cleanup";
 import {
   isRecoverableTalentRootError,
   TALENT_APP_URL,
@@ -169,7 +170,7 @@ export default function BindScreen() {
   const reportBindError = useRef(createBindErrorReporter(reportError)).current;
 
   const setWebviewRef = useCallback((view: WebView | null) => {
-    if (!view) webview.current?.clearCache(true);
+    if (!view) disposeAcademicWebView(webview.current);
     webview.current = view;
   }, []);
 

@@ -1,4 +1,4 @@
-import { File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
 import { Stack } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -23,7 +23,7 @@ import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { MAX_SECTION, MAX_WEEK } from "@/lib/course-weeks";
 import { useT } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
-import { shareFileAsync } from "@/lib/sharing";
+import { shareExport } from "@/lib/sharing";
 import {
   APP_LOCAL_CALENDAR_ID,
   deleteAppCalendar,
@@ -169,9 +169,9 @@ export default function CalendarSettingsScreen() {
     setCourseDataAction("export");
     try {
       const { courses, termStart } = useCourseStore.getState();
-      const file = new File(Paths.cache, `iwut_courses_${Date.now()}.json`);
-      await file.write(JSON.stringify({ courses, termStart }, null, 2));
-      await shareFileAsync(file.uri, {
+      const name = `iwut_courses_${Date.now()}.json`;
+      const data = JSON.stringify({ courses, termStart }, null, 2);
+      await shareExport(name, data, {
         UTI: "public.json",
         mimeType: "application/json",
         dialogTitle: t("calendarSet.exportCourses"),

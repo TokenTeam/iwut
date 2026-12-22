@@ -98,13 +98,39 @@ export interface IOSNativeDiagnostics {
 export type NativeDiagnostics = AndroidNativeDiagnostics | IOSNativeDiagnostics;
 
 interface DiagnosticsNativeModule {
+  clearWebViewCache(): Promise<void>;
+  getResourceCacheBytes(): Promise<number>;
+  getCacheSizes?(): Promise<Record<string, number | null> | null>;
   getNativeDiagnostics(): Promise<NativeDiagnostics | null>;
 }
 
 const NativeDiagnosticsModule =
-  Platform.OS === "android" || Platform.OS === "ios"
-    ? requireNativeModule<DiagnosticsNativeModule>("Diagnostics")
-    : null;
+  requireNativeModule<DiagnosticsNativeModule>("Diagnostics");
+
+export async function clearWebViewCache() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      NativeDiagnosticsModule.clearWebViewCache(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("WebView cache timeout")),
+          15000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function getResourceCacheBytes() {
+  return NativeDiagnosticsModule.getResourceCacheBytes();
+}
+
+export function getAndroidCacheSizes() {
+  return NativeDiagnosticsModule.getCacheSizes?.();
+}
 
 async function settle<T>(promise: Promise<T>): Promise<T | null> {
   try {
@@ -130,9 +156,7 @@ export async function collectDiagnostics() {
   const calendars = getCalendars();
   const [installationTime, collectedNative] = await Promise.all([
     settle(Application.getInstallationTimeAsync()),
-    NativeDiagnosticsModule
-      ? settle(NativeDiagnosticsModule.getNativeDiagnostics())
-      : Promise.resolve(null),
+    settle(NativeDiagnosticsModule.getNativeDiagnostics()),
   ]);
   const { native, nativeDisplay } = separateNativeDisplay(collectedNative);
 

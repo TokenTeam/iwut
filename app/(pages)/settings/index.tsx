@@ -1,8 +1,8 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
 import { Image } from "expo-image";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -16,7 +16,6 @@ import {
 } from "react-native";
 import { FileLogger } from "react-native-file-logger";
 import Toast from "react-native-toast-message";
-import { WebView } from "react-native-webview";
 
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
@@ -28,8 +27,17 @@ import { buildCourseDndIntervals } from "@/lib/course-dnd";
 import { useT } from "@/lib/i18n";
 import { openPermissionSettings } from "@/lib/permission-settings";
 import { reportError } from "@/lib/report";
-import { shareFileAsync } from "@/lib/sharing";
-import { collectDiagnostics, formatDiagnostics } from "@/modules/diagnostics";
+import {
+  cleanExpiredExports,
+  expiredExportBytes,
+  shareExport,
+} from "@/lib/sharing";
+import {
+  clearWebViewCache,
+  collectDiagnostics,
+  formatDiagnostics,
+  getResourceCacheBytes,
+} from "@/modules/diagnostics";
 import { getCourseDndStatus } from "@/modules/notification";
 import { setCourseDndEnabled } from "@/services/course-dnd";
 import {
@@ -43,7 +51,21 @@ import { useSettingsStore } from "@/store/settings";
 import { useTelemetryStore } from "@/store/telemetry";
 
 const REMINDER_PRESETS = [15, 30, 60];
-const EMPTY_WEBVIEW_HTML = "<!doctype html><html><body></body></html>";
+
+async function cacheSizeLabel() {
+  const [resources, paths] = await Promise.all([
+    getResourceCacheBytes(),
+    FileLogger.getLogFilePaths(),
+  ]);
+  const logs = paths.reduce((total, path) => {
+    const file = new File(path.startsWith("file://") ? path : "file://" + path);
+    return total + file.size;
+  }, 0);
+  const bytes = resources + logs + expiredExportBytes();
+  if (bytes === 0) return "≈ 0 KB";
+  if (bytes < 1024 * 1024) return "≈ " + Math.ceil(bytes / 1024) + " KB";
+  return "≈ " + (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
 
 export default function SettingsScreen() {
   useMarkRouteInteractive();
@@ -148,35 +170,25 @@ export default function SettingsScreen() {
     await openPermissionSettings(exactAlarm ? "exact-alarm" : "policy");
   };
 
-  const [cacheWebViewMounted, setCacheWebViewMounted] = useState(false);
-  const cacheClearedResolveRef = useRef<(() => void) | null>(null);
-
-  const clearWebViewCache = () =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        cacheClearedResolveRef.current = null;
-        setCacheWebViewMounted(false);
-        resolve();
-      }, 2000);
-
-      cacheClearedResolveRef.current = () => {
+  const [cacheSize, setCacheSize] = useState<string>();
+  const refreshCacheAfter = useRef(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (clearing) return;
+      let active = true;
+      const timer = setTimeout(
+        async () => {
+          const size = await cacheSizeLabel().catch(() => undefined);
+          if (active) setCacheSize(size);
+        },
+        Math.max(0, refreshCacheAfter.current - Date.now()),
+      );
+      return () => {
+        active = false;
         clearTimeout(timer);
-        resolve();
       };
-      setCacheWebViewMounted(true);
-    });
-
-  const handleCacheWebViewRef = (instance: WebView | null) => {
-    if (!instance) return;
-    setTimeout(() => {
-      instance.clearCache(true);
-      setTimeout(() => {
-        setCacheWebViewMounted(false);
-        cacheClearedResolveRef.current?.();
-        cacheClearedResolveRef.current = null;
-      }, 100);
-    }, 50);
-  };
+    }, [clearing]),
+  );
 
   const syncBackgroundRefresh = async () => {
     const { courseReminder: cr, examReminder: er } =
@@ -266,15 +278,22 @@ export default function SettingsScreen() {
     setClearing(true);
     try {
       await FileLogger.deleteLogFiles();
-      await Image.clearDiskCache();
+      cleanExpiredExports();
+      if (!(await Image.clearDiskCache())) {
+        throw new Error("Image cache clear failed");
+      }
       await clearWebViewCache();
-
-      const { createMMKV } = await import("react-native-mmkv");
-      createMMKV({ id: "rpc_apps" }).clearAll();
+      if (Platform.OS === "android")
+        refreshCacheAfter.current = Date.now() + 1500;
+      setCacheSize(undefined);
 
       Toast.show({
         type: "success",
-        text1: t("settings.cacheCleared"),
+        text1: t(
+          Platform.OS === "android"
+            ? "settings.cacheClearRequested"
+            : "settings.cacheCleared",
+        ),
         position: "bottom",
       });
     } catch (e) {
@@ -316,10 +335,7 @@ export default function SettingsScreen() {
 
       const zipData = await archive.generateAsync({ type: "uint8array" });
       const zipName = `dev.tokenteam.iwut_logs_${Date.now()}.zip`;
-      const zipFile = new File(Paths.cache, zipName);
-      await zipFile.write(zipData);
-
-      await shareFileAsync(zipFile.uri, {
+      await shareExport(zipName, zipData, {
         UTI: "public.zip-archive",
         mimeType: "application/zip",
         dialogTitle: t("settings.exportDialogTitle"),
@@ -465,6 +481,8 @@ export default function SettingsScreen() {
             icon="delete-outline"
             iconBg="#FF3B30"
             label={t("settings.clearCache")}
+            value={clearing ? undefined : cacheSize}
+            disabled={clearing || exporting}
             showArrow={false}
             right={clearing ? <ActivityIndicator size="small" /> : undefined}
             onPress={() => setClearVisible(true)}
@@ -473,10 +491,10 @@ export default function SettingsScreen() {
             icon="description"
             iconBg="#007AFF"
             label={t("settings.exportLogs")}
+            disabled={clearing || exporting}
             showArrow={false}
             right={exporting ? <ActivityIndicator size="small" /> : undefined}
             onPress={handleExportLogs}
-            disabled={exporting}
           />
         </MenuGroup>
       </ScrollView>
@@ -596,24 +614,6 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       </BottomSheet>
-
-      {cacheWebViewMounted && (
-        <View
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            width: 1,
-            height: 1,
-          }}
-          pointerEvents="none"
-        >
-          <WebView
-            ref={handleCacheWebViewRef}
-            source={{ html: EMPTY_WEBVIEW_HTML }}
-          />
-        </View>
-      )}
     </View>
   );
 }

@@ -309,6 +309,7 @@
     "exportLogs": "导出日志",
     "clearCacheTitle": "清除缓存",
     "clearCacheDesc": "将清除缓存和临时数据，不会影响已保存的内容。",
+    "cacheClearRequested": "已请求清理，缓存大小可能稍后更新",
     "clearCacheConfirm": "清除",
     "cacheCleared": "缓存已清除",
     "clearCacheFailed": "清除失败",

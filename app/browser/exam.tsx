@@ -1,5 +1,5 @@
 import { Redirect, router, Stack } from "expo-router";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -36,6 +36,7 @@ import {
   ACADEMIC_LOGIN_TIMEOUT_MS,
   withBachelorSession,
 } from "@/services/academic-session";
+import { disposeAcademicWebView } from "@/services/course-import/session-cleanup";
 import {
   buildExamFetchScript,
   EXAM_APP_PREFIX,
@@ -78,8 +79,7 @@ function ExamImport({ studentId }: { studentId: string }) {
       finished.current = true;
       if (injectTimer.current) clearTimeout(injectTimer.current);
       if (queryTimer.current) clearTimeout(queryTimer.current);
-      webview.current?.stopLoading();
-      webview.current?.clearCache(true);
+      disposeAcademicWebView(webview.current);
       injected.current = false;
 
       if (success) {
@@ -142,16 +142,15 @@ function ExamImport({ studentId }: { studentId: string }) {
     ],
   }));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return;
     const currentWebView = webview.current;
     return () => {
       if (injectTimer.current) clearTimeout(injectTimer.current);
       if (queryTimer.current) clearTimeout(queryTimer.current);
-      currentWebView?.stopLoading();
-      currentWebView?.clearCache(true);
       if (!finished.current) {
         finished.current = true;
+        disposeAcademicWebView(currentWebView);
         Toast.show({
           type: "error",
           text1: translate("exam.importFail"),

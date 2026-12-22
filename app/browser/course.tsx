@@ -1,5 +1,11 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -31,7 +37,10 @@ import {
   WebViewLoadError,
 } from "@/lib/webview-error";
 import type { BaseImportType } from "@/services/course-import/auto-refresh";
-import { clearCourseImportSession } from "@/services/course-import/session-cleanup";
+import {
+  clearCourseImportSession,
+  disposeAcademicWebView,
+} from "@/services/course-import/session-cleanup";
 import {
   buildCourseFetchScript,
   getCourseImportPage,
@@ -71,8 +80,7 @@ export default function CourseImportScreen() {
       if (finished.current) return;
       finished.current = true;
       if (injectTimer.current) clearTimeout(injectTimer.current);
-      webview.current?.stopLoading();
-      webview.current?.clearCache(true);
+      disposeAcademicWebView(webview.current);
       injected.current = false;
 
       if (success) {
@@ -142,15 +150,14 @@ export default function CourseImportScreen() {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return;
     const currentWebView = webview.current;
     return () => {
       if (injectTimer.current) clearTimeout(injectTimer.current);
-      currentWebView?.stopLoading();
-      currentWebView?.clearCache(true);
       if (!finished.current) {
         finished.current = true;
+        disposeAcademicWebView(currentWebView);
         void clearCourseImportSession();
         Toast.show({
           type: "error",
