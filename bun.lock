@@ -1576,7 +1576,7 @@
 
     "react-native-file-logger": ["react-native-file-logger@0.7.3", "", { "dependencies": { "util": "^0.12.5" }, "peerDependencies": { "react": ">=16.0.0", "react-native": ">=0.60.0" } }, "sha512-3HjHTP2/qVAiUovg+e1NErYNiZJ9H7sJKwdM/P8ZdFlb9ZfPSdomKyyiStfgbv0nwNDZ9HT+AOl1NOj+1wGpVw=="],
 
-    "react-native-gesture-handler": ["react-native-gesture-handler@3.5.1", "", { "dependencies": { "@types/react-test-renderer": "^19.1.0", "invariant": "^2.2.4" }, "peerDependencies": { "react": "*", "react-native": "*" } }, "sha512-2zkQx6LSoYX8Bvw/TM+E5VoCjrH6i7xaaZoK8lASinZy57JbGFf6UYNjwt/57crefvGoqwX5oXIZiHeZ4QlAqg=="],
+    "react-native-gesture-handler": ["react-native-gesture-handler@3.5.2", "", { "dependencies": { "@types/react-test-renderer": "^19.1.0", "invariant": "^2.2.4" }, "peerDependencies": { "react": "*", "react-native": "*" } }, "sha512-+mwEQdtan708O+5ohbcqfy1oUM4QbVRbbD2nuXovqHJ2hA+9Dasxd/zX2Vhi2g/Bk4Bny3zpq1PqOcUxSIijSg=="],
 
     "react-native-is-edge-to-edge": ["react-native-is-edge-to-edge@1.3.1", "", { "peerDependencies": { "react": "*", "react-native": "*" } }, "sha512-NIXU/iT5+ORyCc7p0z2nnlkouYKX425vuU1OEm6bMMtWWR9yvb+Xg5AZmImTKoF9abxCPqrKC3rOZsKzUYgYZA=="],
 
