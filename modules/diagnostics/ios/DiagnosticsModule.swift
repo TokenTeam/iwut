@@ -4,55 +4,53 @@ import UIKit
 import WebKit
 import WidgetKit
 
-public class DiagnosticsModule: Module {
-    public func definition() -> ModuleDefinition {
-        Name("Diagnostics")
+@ExpoModule("Diagnostics")
+public final class DiagnosticsModule: Module {
+    @JS
+    @MainActor
+    func clearWebViewCache() async {
+        let types: Set<String> = [
+            WKWebsiteDataTypeDiskCache,
+            WKWebsiteDataTypeMemoryCache,
+            WKWebsiteDataTypeFetchCache
+        ]
+        await WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
+    }
 
-        AsyncFunction("clearWebViewCache") { (promise: Promise) in
-            let types: Set<String> = [
-                WKWebsiteDataTypeDiskCache,
-                WKWebsiteDataTypeMemoryCache,
-                WKWebsiteDataTypeFetchCache
-            ]
-            WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {
-                promise.resolve(nil)
-            }
-        }.runOnQueue(.main)
+    @JS(.concurrent)
+    func getResourceCacheBytes() async -> Double {
+        let images = Double(SDImageCache.shared.totalDiskSize())
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return images }
 
-        AsyncFunction("getResourceCacheBytes") { () -> Double in
-            let images = Double(SDImageCache.shared.totalDiskSize())
-            guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            else { return images }
+        let webKit = caches.appendingPathComponent("WebKit")
+        return images
+            + Self.cacheBytes(in: webKit.appendingPathComponent("NetworkCache"))
+            + Self.cacheBytes(in: webKit.appendingPathComponent("CacheStorage"))
+    }
 
-            let webKit = caches.appendingPathComponent("WebKit")
-            return images
-                + Self.cacheBytes(in: webKit.appendingPathComponent("NetworkCache"))
-                + Self.cacheBytes(in: webKit.appendingPathComponent("CacheStorage"))
-        }
+    @JS
+    @MainActor
+    func getNativeDiagnostics() async throws -> [String: Any] {
+        let display = self.collectDisplayDiagnostics()
 
-        AsyncFunction("getNativeDiagnostics") { (promise: Promise) in
-            let display = self.collectDisplayDiagnostics()
-
+        let widgets: [WidgetInfo] = try await withCheckedThrowingContinuation { continuation in
             WidgetCenter.shared.getCurrentConfigurations { result in
-                switch result {
-                case .success(let widgets):
-                    let instances: [[String: Any]] = widgets.map { widget in
-                        [
-                            "kind": widget.kind,
-                            "family": self.widgetFamilyName(widget.family),
-                            "familyRawValue": widget.family.rawValue
-                        ]
-                    }
-                    promise.resolve([
-                        "platform": "ios",
-                        "display": display as Any? ?? NSNull(),
-                        "widgets": ["instances": instances]
-                    ])
-                case .failure(let error):
-                    promise.reject(error)
-                }
+                continuation.resume(with: result)
             }
-        }.runOnQueue(.main)
+        }
+        let instances: [[String: Any]] = widgets.map { widget in
+            [
+                "kind": widget.kind,
+                "family": widgetFamilyName(widget.family),
+                "familyRawValue": widget.family.rawValue
+            ]
+        }
+        return [
+            "platform": "ios",
+            "display": display as Any? ?? NSNull(),
+            "widgets": ["instances": instances]
+        ]
     }
 
     private static func cacheBytes(in directory: URL) -> Double {
@@ -72,6 +70,7 @@ public class DiagnosticsModule: Module {
         return bytes
     }
 
+    @MainActor
     private func collectDisplayDiagnostics() -> [String: Any]? {
         guard let scene = SceneGeometry.windowScene() else {
             return nil

@@ -1,9 +1,6 @@
 {
   "platforms": ["android", "ios"],
-  "android": {
-    "modules": ["dev.tokenteam.iwut.notification.NotificationModule"]
-  },
-  "ios": {
+  "apple": {
     "modules": ["NotificationModule"]
   }
 }

@@ -42,7 +42,6 @@ object CourseDndScheduler {
 
     @Synchronized
     fun update(context: Context, enabled: Boolean, intervalsJson: String, name: String) {
-        // Parse before replacing the persisted schedule.
         val intervals = JSONArray(intervalsJson)
         for (index in 0 until intervals.length()) {
             val interval = intervals.getJSONObject(index)
@@ -86,7 +85,7 @@ object CourseDndScheduler {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Re-evaluate from the clock, so delayed alarms and clock changes cannot toggle stale state. */
+    // 闹钟可能延迟触发，需要按当前时间重新判断勿扰状态
     @Synchronized
     fun refresh(context: Context) {
         val alarmManager = alarms(context)

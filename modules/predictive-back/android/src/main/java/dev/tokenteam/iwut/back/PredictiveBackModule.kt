@@ -1,45 +1,75 @@
 package dev.tokenteam.iwut.back
 
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.ComponentActivity
 import androidx.fragment.app.FragmentActivity
-import expo.modules.kotlin.functions.Queues
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.common.LifecycleState
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.react.currentActivity
+import io.github.expo.modules.v2.react.reactContextOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-class PredictiveBackModule : Module() {
+@ExpoModule("PredictiveBack")
+class PredictiveBackModule : Module(), LifecycleEventListener {
+  private var host: ReactApplicationContext? = null
   private var useSystemBack = false
   private var preview = false
   private var unregister: (() -> Unit)? = null
   private var snapshots: PageSnapshots? = null
 
-  override fun definition() = ModuleDefinition {
-    Name("PredictiveBack")
+  @JS
+  suspend fun setRootEnabled(enabled: Boolean?): Unit = withContext(Dispatchers.Main.immediate) {
+    useSystemBack = enabled == true
+    preview = false
+    applyConfiguration()
+  }
 
-    AsyncFunction("setRootEnabled") { enabled: Boolean? ->
-      useSystemBack = enabled == true
-      preview = false
-      syncBackHandler()
-    }.runOnQueue(Queues.MAIN)
+  @JS
+  suspend fun configure(systemBack: Boolean, previewBack: Boolean): Unit = withContext(Dispatchers.Main.immediate) {
+    useSystemBack = systemBack
+    preview = previewBack
+    applyConfiguration()
+  }
 
-    AsyncFunction("configure") { systemBack: Boolean, previewBack: Boolean ->
-      useSystemBack = systemBack
-      preview = previewBack
-      syncBackHandler()
-    }.runOnQueue(Queues.MAIN)
-
-    OnActivityEntersForeground { syncBackHandler() }
-    OnActivityEntersBackground {
-      unregister?.invoke()
-      unregister = null
-      clearSnapshots()
+  private fun applyConfiguration() {
+    if (host == null) {
+      host = reactContextOrNull ?: return
+      // 已恢复的宿主会在注册时补发 onHostResume
+      host?.addLifecycleEventListener(this)
+      return
     }
-    OnActivityDestroys {
-      unregister = null
-      clearSnapshots()
+    if (host?.lifecycleState == LifecycleState.RESUMED) syncBackHandler()
+  }
+
+  override fun onHostResume() {
+    if (host?.lifecycleState == LifecycleState.RESUMED) syncBackHandler()
+  }
+
+  override fun onHostPause() {
+    unregister?.invoke()
+    unregister = null
+    clearSnapshots()
+  }
+
+  override fun onHostDestroy() = onHostPause()
+
+  override fun onDestroy() {
+    fun detach() {
+      host?.removeLifecycleEventListener(this)
+      host = null
+      onHostPause()
     }
+    if (Looper.myLooper() == Looper.getMainLooper()) detach()
+    else Handler(Looper.getMainLooper()).post { detach() }
   }
 
   private fun clearSnapshots() {
@@ -49,7 +79,7 @@ class PredictiveBackModule : Module() {
 
   private fun syncBackHandler() {
     if (Build.VERSION.SDK_INT < 33) return
-    val activity = appContext.currentActivity as? ComponentActivity ?: return
+    val activity = currentActivity as? ComponentActivity ?: return
 
     unregister?.invoke()
     unregister = null
@@ -59,10 +89,13 @@ class PredictiveBackModule : Module() {
       clearSnapshots()
     }
     val hasReactHandler = Build.VERSION.SDK_INT >= 36 && activity.applicationInfo.targetSdkVersion >= 36
-    if (hasReactHandler) {
-      activity.navigationEventDispatcher.isEnabled = !useSystemBack
+    if (useSystemBack) {
+      if (hasReactHandler && activity.navigationEventDispatcher.isEnabled) {
+        activity.navigationEventDispatcher.isEnabled = false
+        unregister = { activity.navigationEventDispatcher.isEnabled = true }
+      }
+      return
     }
-    if (useSystemBack) return
 
     val dispatcher = activity.onBackInvokedDispatcher
     if (preview && Build.VERSION.SDK_INT >= 34) {

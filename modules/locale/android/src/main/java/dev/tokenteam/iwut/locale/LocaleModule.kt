@@ -5,51 +5,37 @@ import android.content.res.Resources
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.react.androidContextOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@ExpoModule("LocaleSwitcher")
 class LocaleModule : Module() {
-    override fun definition() = ModuleDefinition {
-        Name("LocaleSwitcher")
-
-        AsyncFunction("setApplicationLocales") { tag: String? ->
-            val locales = if (tag.isNullOrEmpty()) {
-                LocaleListCompat.getEmptyLocaleList()
-            } else {
-                LocaleListCompat.forLanguageTags(tag)
-            }
-            AppCompatDelegate.setApplicationLocales(locales)
-            null
+    @JS
+    suspend fun setApplicationLocales(tag: String?): Unit = withContext(Dispatchers.Main.immediate) {
+        val locales = if (tag.isNullOrEmpty()) {
+            LocaleListCompat.getEmptyLocaleList()
+        } else {
+            LocaleListCompat.forLanguageTags(tag)
         }
+        AppCompatDelegate.setApplicationLocales(locales)
+    }
 
-        // Returns the device-level system language tag, independent of any
-        // per-app locale override set via `setApplicationLocales`.
-        //
-        // IMPORTANT: We must NOT rely on `Resources.getSystem().configuration`
-        // here. On Android 13+, `AppCompatDelegate.setApplicationLocales`
-        // updates the process-wide default Locale, which leaks into the
-        // `Configuration` returned by `Resources.getSystem()` until the next
-        // Activity recreate. That made switching back to "follow system"
-        // appear to do nothing until the user backgrounded and reopened the
-        // app (which triggers an Activity refresh).
-        //
-        // `LocaleManager.systemLocales` (API 33+) is the authoritative source
-        // for the device-level locale list and is explicitly documented to
-        // ignore per-app overrides. We use it whenever available and only
-        // fall back to `Resources.getSystem()` on Android 12 and below, where
-        // per-app locales do not exist at the OS level, so the system
-        // Resources cannot be polluted by them.
-        Function("getSystemLanguageTag") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val ctx = appContext.reactContext
-                val lm = ctx?.getSystemService(LocaleManager::class.java)
-                val systemLocales = lm?.systemLocales
-                if (systemLocales != null && !systemLocales.isEmpty) {
-                    return@Function systemLocales.get(0).toLanguageTag()
-                }
+    // Android 13+ 的进程语言可能仍是应用上次设置的语言，优先读取系统语言
+    @JS
+    fun getSystemLanguageTag(): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val ctx = androidContextOrNull
+            val lm = ctx?.getSystemService(LocaleManager::class.java)
+            val systemLocales = lm?.systemLocales
+            if (systemLocales != null && !systemLocales.isEmpty) {
+                return systemLocales.get(0).toLanguageTag()
             }
-            val locales = Resources.getSystem().configuration.locales
-            if (locales.isEmpty) null else locales.get(0).toLanguageTag()
         }
+        val locales = Resources.getSystem().configuration.locales
+        return if (locales.isEmpty) null else locales.get(0).toLanguageTag()
     }
 }

@@ -4,8 +4,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.react.androidContextOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object NetworkReporter {
     fun reportWifiConnectivity(context: Context, hasConnectivity: Boolean): Boolean {
@@ -32,13 +36,11 @@ object NetworkReporter {
     }
 }
 
+@ExpoModule("NetworkReporter")
 class NetworkReporterModule : Module() {
-    override fun definition() = ModuleDefinition {
-        Name("NetworkReporter")
-
-        AsyncFunction("reportWifiConnectivity") { hasConnectivity: Boolean ->
-            val context = appContext.reactContext ?: return@AsyncFunction false
-            NetworkReporter.reportWifiConnectivity(context, hasConnectivity)
-        }
+    @JS
+    suspend fun reportWifiConnectivity(hasConnectivity: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val context = androidContextOrNull ?: return@withContext false
+        NetworkReporter.reportWifiConnectivity(context, hasConnectivity)
     }
 }

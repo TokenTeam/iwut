@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useRouter } from "expo-router";
+import { type Href, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Linking,
@@ -157,7 +157,7 @@ function AnnouncementCard({
     if (!link) return;
     haptic();
     if (link.kind === "internal") {
-      router.push(link.url as never);
+      router.push(link.url as Href);
       setRead([announcement.id], true);
     } else {
       Linking.openURL(link.url)

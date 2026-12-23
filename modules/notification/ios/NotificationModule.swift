@@ -2,79 +2,85 @@ import ActivityKit
 import ExpoModulesCore
 import UserNotifications
 
-public class NotificationModule: Module {
-    public func definition() -> ModuleDefinition {
-        Name("Notification")
+@ExpoModule("Notification")
+public final class NotificationModule: Module {
+    public override func didCreate() {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
 
-        OnCreate {
-            let center = UNUserNotificationCenter.current()
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-        }
+    @JS
+    func createChannel(id: String, name: String, description: String) async {
+    }
 
-        AsyncFunction("createChannel") { (_: String, _: String, _: String) in
-        }
+    @JS
+    func requestAuthorization() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let settings = await self.getNotificationSettings()
 
-        AsyncFunction("requestAuthorization") { () async -> Bool in
-            let center = UNUserNotificationCenter.current()
-            let settings = await self.getNotificationSettings()
-
-            switch settings.authorizationStatus {
-            case .authorized, .provisional:
-                return true
-            case .denied:
-                return false
-            case .notDetermined:
-                return await withCheckedContinuation { continuation in
-                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                        continuation.resume(returning: granted)
-                    }
+        switch settings.authorizationStatus {
+        case .authorized, .provisional:
+            return true
+        case .denied:
+            return false
+        case .notDetermined:
+            return await withCheckedContinuation { continuation in
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    continuation.resume(returning: granted)
                 }
-            case .ephemeral:
-                return true
-            @unknown default:
-                return false
             }
+        case .ephemeral:
+            return true
+        @unknown default:
+            return false
         }
+    }
 
-        AsyncFunction("showCountdown") { (id: Int, _: String, title: String, body: String, targetTimeMs: Double, _: Bool, _: Bool) in
-            let targetDate = Date(timeIntervalSince1970: targetTimeMs / 1000.0)
+    @JS
+    func showCountdown(id: Int, channelId: String, title: String, body: String, targetTimeMs: Double, ongoing: Bool, autoDismiss: Bool) async throws {
+        let targetDate = Date(timeIntervalSince1970: targetTimeMs / 1000.0)
 
-            try await self.startOrUpdateLiveActivity(id: id, title: title, body: body, targetDate: targetDate)
-        }
+        try await self.startOrUpdateLiveActivity(id: id, title: title, body: body, targetDate: targetDate)
+    }
 
-        AsyncFunction("scheduleCountdown") { (id: Int, _: String, title: String, body: String, triggerAtMs: Double, targetTimeMs: Double, _: Bool, _: Bool) in
-            let triggerDate = Date(timeIntervalSince1970: triggerAtMs / 1000.0)
-            guard targetTimeMs.isFinite,
-                  Date(timeIntervalSince1970: targetTimeMs / 1000.0) > Date.now else { return }
+    @JS
+    func scheduleCountdown(id: Int, channelId: String, title: String, body: String, triggerAtMs: Double, targetTimeMs: Double, ongoing: Bool, autoDismiss: Bool) async throws {
+        let triggerDate = Date(timeIntervalSince1970: triggerAtMs / 1000.0)
+        guard targetTimeMs.isFinite,
+              Date(timeIntervalSince1970: targetTimeMs / 1000.0) > Date.now else { return }
 
-            try await self.showLocalNotification(id: id, title: title, body: body, triggerDate: triggerDate)
-        }
+        try await self.showLocalNotification(id: id, title: title, body: body, triggerDate: triggerDate)
+    }
 
-        AsyncFunction("scheduleNotification") { (id: Int, _: String, title: String, body: String, triggerAtMs: Double) in
-            let triggerDate = Date(timeIntervalSince1970: triggerAtMs / 1000.0)
-            try await self.showLocalNotification(id: id, title: title, body: body, triggerDate: triggerDate)
-        }
+    @JS
+    func scheduleNotification(id: Int, channelId: String, title: String, body: String, triggerAtMs: Double) async throws {
+        let triggerDate = Date(timeIntervalSince1970: triggerAtMs / 1000.0)
+        try await self.showLocalNotification(id: id, title: title, body: body, triggerDate: triggerDate)
+    }
 
-        AsyncFunction("cancel") { (id: Int) in
-            await self.endLiveActivity(id: id)
-            self.cancelLocalNotification(id: id)
-        }
+    @JS
+    func cancel(id: Int) async {
+        await self.endLiveActivity(id: id)
+        self.cancelLocalNotification(id: id)
+    }
 
-        AsyncFunction("cancelAll") { () in
-            await self.endAllLiveActivities()
-            await self.cancelAllLocalNotifications()
-        }
+    @JS
+    func cancelAll() async {
+        await self.endAllLiveActivities()
+        await self.cancelAllLocalNotifications()
+    }
 
-        AsyncFunction("cancelScheduled") { () in
-            await self.cancelPendingLocalNotifications()
-        }
+    @JS
+    func cancelScheduled() async {
+        await self.cancelPendingLocalNotifications()
+    }
 
-        AsyncFunction("clearExpiredLiveActivities") { () in
-            let now = Date.now
-            for activity in Activity<CountdownActivityAttributes>.activities where activity.content.state.targetTime <= now {
-                await activity.end(nil, dismissalPolicy: .immediate)
-                self.removeActivityMapping(activityId: activity.id)
-            }
+    @JS
+    func clearExpiredLiveActivities() async {
+        let now = Date.now
+        for activity in Activity<CountdownActivityAttributes>.activities where activity.content.state.targetTime <= now {
+            await activity.end(nil, dismissalPolicy: .immediate)
+            self.removeActivityMapping(activityId: activity.id)
         }
     }
 

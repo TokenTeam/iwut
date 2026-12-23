@@ -9,169 +9,169 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.app.NotificationCompat
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.react.androidContextOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@ExpoModule("Notification")
 class NotificationModule : Module() {
+    private val serialIo = Dispatchers.IO.limitedParallelism(1)
+
     private val notificationManager: NotificationManager?
-        get() = appContext.reactContext?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        get() = androidContextOrNull?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
     private val alarmManager: AlarmManager?
-        get() = appContext.reactContext?.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        get() = androidContextOrNull?.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
 
-    override fun definition() = ModuleDefinition {
-        Name("Notification")
+    @JS
+    suspend fun getCourseDndStatus(): Map<String, Boolean> = withContext(serialIo) {
+        val context = requireNotNull(androidContextOrNull)
+        CourseDndScheduler.status(context)
+    }
 
-        AsyncFunction("getCourseDndStatus") {
-            val context = requireNotNull(appContext.reactContext)
-            CourseDndScheduler.status(context)
+    @JS
+    suspend fun updateCourseDnd(enabled: Boolean, intervalsJson: String, name: String): Unit = withContext(serialIo) {
+        val context = requireNotNull(androidContextOrNull)
+        CourseDndScheduler.update(context, enabled, intervalsJson, name)
+    }
+
+    @JS
+    suspend fun openCourseDndSettings(exactAlarm: Boolean): Unit = withContext(Dispatchers.Main.immediate) {
+        val context = requireNotNull(androidContextOrNull)
+        val intent = if (exactAlarm && Build.VERSION.SDK_INT >= 31) {
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+        } else {
+            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
         }
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
-        AsyncFunction("updateCourseDnd") { enabled: Boolean, intervalsJson: String, name: String ->
-            val context = requireNotNull(appContext.reactContext)
-            CourseDndScheduler.update(context, enabled, intervalsJson, name)
-        }
-
-        AsyncFunction("openCourseDndSettings") { exactAlarm: Boolean ->
-            val context = requireNotNull(appContext.reactContext)
-            val intent = if (exactAlarm && Build.VERSION.SDK_INT >= 31) {
-                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
-            } else {
-                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+    @JS
+    suspend fun createChannel(id: String, name: String, description: String): Unit = withContext(serialIo) {
+        val manager = notificationManager ?: return@withContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                this.description = description
             }
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-
-        AsyncFunction("createChannel") { id: String, name: String, description: String ->
-            val manager = notificationManager ?: return@AsyncFunction null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
-                    this.description = description
-                }
-                manager.createNotificationChannel(channel)
-            }
-            null
-        }
-
-        AsyncFunction("showCountdown") { id: Int, channelId: String, title: String, body: String, targetTimeMs: Double, ongoing: Boolean, autoDismiss: Boolean ->
-            val context = appContext.reactContext ?: return@AsyncFunction null
-            val target = targetTimeMs.toLong()
-
-            val notification = buildCountdownNotification(context, channelId, title, body, target, ongoing, autoDismiss)
-            notificationManager?.notify(id, notification)
-            null
-        }
-
-        AsyncFunction("scheduleCountdown") { id: Int, channelId: String, title: String, body: String, triggerAtMs: Double, targetTimeMs: Double, ongoing: Boolean, autoDismiss: Boolean ->
-            val context = appContext.reactContext ?: return@AsyncFunction null
-            val trigger = triggerAtMs.toLong()
-
-            val intent = Intent(context, CountdownReceiver::class.java).apply {
-                action = CountdownReceiver.ACTION_SHOW_COUNTDOWN
-                putExtra("id", id)
-                putExtra("channelId", channelId)
-                putExtra("title", title)
-                putExtra("body", body)
-                putExtra("targetTimeMs", targetTimeMs.toLong())
-                putExtra("ongoing", ongoing)
-                putExtra("autoDismiss", autoDismiss)
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                context, id, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            alarmManager?.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP, trigger, pendingIntent
-            )
-
-            trackScheduledId(context, id)
-            null
-        }
-
-        AsyncFunction("scheduleNotification") { id: Int, channelId: String, title: String, body: String, triggerAtMs: Double ->
-            val context = appContext.reactContext ?: return@AsyncFunction null
-            val trigger = triggerAtMs.toLong()
-
-            val intent = Intent(context, CountdownReceiver::class.java).apply {
-                action = CountdownReceiver.ACTION_SHOW_COUNTDOWN
-                putExtra("id", id)
-                putExtra("channelId", channelId)
-                putExtra("title", title)
-                putExtra("body", body)
-                putExtra("plain", true)
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                context, id, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            alarmManager?.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP, trigger, pendingIntent
-            )
-
-            trackScheduledId(context, id)
-            null
-        }
-
-        AsyncFunction("cancel") { id: Int ->
-            val context = appContext.reactContext ?: return@AsyncFunction null
-            notificationManager?.cancel(id)
-            cancelScheduledAlarm(context, id)
-            removeTrackedId(context, id)
-            null
-        }
-
-        AsyncFunction("cancelAll") {
-            val context = appContext.reactContext ?: return@AsyncFunction null
-            notificationManager?.cancelAll()
-            cancelAllScheduledAlarms(context)
-            null
+            manager.createNotificationChannel(channel)
         }
     }
 
-    private fun buildCountdownNotification(
-        context: Context,
+    @JS
+    suspend fun showCountdown(
+        id: Int,
         channelId: String,
         title: String,
         body: String,
-        targetTimeMs: Long,
+        targetTimeMs: Double,
         ongoing: Boolean,
         autoDismiss: Boolean,
-    ): android.app.Notification {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val contentIntent = PendingIntent.getActivity(
-            context, 0, launchIntent,
+    ): Unit = withContext(serialIo) {
+        val context = androidContextOrNull ?: return@withContext
+        val target = targetTimeMs.toLong()
+
+        postCountdown(context, id, channelId, title, body, target, ongoing, autoDismiss)
+    }
+
+    @JS
+    suspend fun scheduleCountdown(
+        id: Int,
+        channelId: String,
+        title: String,
+        body: String,
+        triggerAtMs: Double,
+        targetTimeMs: Double,
+        ongoing: Boolean,
+        autoDismiss: Boolean,
+    ): Unit = withContext(serialIo) {
+        val context = androidContextOrNull ?: return@withContext
+        val target = targetTimeMs.toLong()
+        val trigger = triggerAtMs.toLong()
+        val now = System.currentTimeMillis()
+        if (target <= now || trigger >= target) return@withContext
+        if (trigger <= now) {
+            postCountdown(context, id, channelId, title, body, target, ongoing, autoDismiss)
+            return@withContext
+        }
+
+        val intent = Intent(context, CountdownReceiver::class.java).apply {
+            action = CountdownReceiver.ACTION_SHOW_COUNTDOWN
+            putExtra("id", id)
+            putExtra("channelId", channelId)
+            putExtra("title", title)
+            putExtra("body", body)
+            putExtra("targetTimeMs", target)
+            putExtra("triggerAtMs", trigger)
+            putExtra("ongoing", ongoing)
+            putExtra("autoDismiss", autoDismiss)
+        }
+
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, id, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val timeoutMs = targetTimeMs - System.currentTimeMillis()
+        alarmManager?.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, trigger, pendingIntent
+        )
 
-        val builder = NotificationCompat.Builder(context, channelId)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setWhen(targetTimeMs)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
-            .setOngoing(ongoing)
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(contentIntent)
-            .setAutoCancel(!ongoing)
-            .apply {
-                if (autoDismiss && timeoutMs > 0) setTimeoutAfter(timeoutMs)
-            }
+        trackScheduledId(context, id)
+    }
 
-        if (Build.VERSION.SDK_INT >= 36) {
-            builder.setRequestPromotedOngoing(true)
-            builder.setShortCriticalText(body)
+    @JS
+    suspend fun scheduleNotification(
+        id: Int,
+        channelId: String,
+        title: String,
+        body: String,
+        triggerAtMs: Double,
+    ): Unit = withContext(serialIo) {
+        val context = androidContextOrNull ?: return@withContext
+        val trigger = triggerAtMs.toLong()
+
+        val intent = Intent(context, CountdownReceiver::class.java).apply {
+            action = CountdownReceiver.ACTION_SHOW_COUNTDOWN
+            putExtra("id", id)
+            putExtra("channelId", channelId)
+            putExtra("title", title)
+            putExtra("body", body)
+            putExtra("plain", true)
         }
 
-        return builder.build()
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, id, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        alarmManager?.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, trigger, pendingIntent
+        )
+
+        trackScheduledId(context, id)
+    }
+
+    @JS
+    suspend fun cancel(id: Int): Unit = withContext(serialIo) {
+        val context = androidContextOrNull ?: return@withContext
+        notificationManager?.cancel(id)
+        cancelScheduledAlarm(context, id)
+        removeTrackedId(context, id)
+    }
+
+    @JS
+    suspend fun cancelScheduled(): Unit = withContext(serialIo) {
+        val context = androidContextOrNull ?: return@withContext
+        cancelAllScheduledAlarms(context)
+    }
+
+    @JS
+    suspend fun cancelAll(): Unit = withContext(serialIo) {
+        val context = androidContextOrNull ?: return@withContext
+        notificationManager?.cancelAll()
+        cancelAllScheduledAlarms(context)
     }
 
     private fun cancelScheduledAlarm(context: Context, id: Int) {
@@ -200,6 +200,7 @@ class NotificationModule : Module() {
         private const val PREFS_NAME = "notification_ids"
         private const val KEY_IDS = "scheduled_ids"
 
+        @Synchronized
         fun trackScheduledId(context: Context, id: Int) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val ids = prefs.getStringSet(KEY_IDS, mutableSetOf()) ?: mutableSetOf()
@@ -214,6 +215,7 @@ class NotificationModule : Module() {
             return ids.mapNotNull { it.toIntOrNull() }.toSet()
         }
 
+        @Synchronized
         fun removeTrackedId(context: Context, id: Int) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val ids = prefs.getStringSet(KEY_IDS, mutableSetOf()) ?: mutableSetOf()
@@ -222,6 +224,7 @@ class NotificationModule : Module() {
             prefs.edit().putStringSet(KEY_IDS, updated).apply()
         }
 
+        @Synchronized
         fun clearTrackedIds(context: Context) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().remove(KEY_IDS).apply()

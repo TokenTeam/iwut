@@ -15,10 +15,6 @@ struct ScheduleWidget: Widget {
             }
         }
         .safeContentMarginsDisabled()
-        // configurationDisplayName / description show in the system widget
-        // gallery and cannot read App Group preferences (the widget is not
-        // instantiated yet). Resolve via standard bundle lookup so they
-        // follow the device locale instead.
         .configurationDisplayName(LocalizedStringKey("widget.displayName"))
         .description(LocalizedStringKey("widget.description"))
         .supportedFamilies([.systemSmall, .systemMedium])

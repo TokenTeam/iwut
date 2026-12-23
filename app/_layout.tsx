@@ -60,13 +60,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFonts } from "expo-font";
 import { Observe, ObserveRoot } from "expo-observe";
-import {
-  Stack,
-  ThemeProvider,
-  router,
-  useCanGoBack,
-  useSegments,
-} from "expo-router";
+import { ThemeProvider, router, useCanGoBack, useSegments } from "expo-router";
+import { Stack } from "expo-router/stack";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -130,15 +125,15 @@ Observe.configure({
 function RootLayout() {
   const colorScheme = useColorScheme();
   const themeMode = useThemeStore((s) => s.themeMode);
-  const segments = useSegments();
+  const [firstSegment, activeTab] = useSegments();
   const canGoBack = useCanGoBack();
   const predictiveBackEnabled = useSettingsStore(
     (s) => s.predictiveBackEnabled,
   );
   const rootBack =
-    segments[0] === "(tabs)" && !canGoBack ? predictiveBackEnabled : null;
+    firstSegment === "(tabs)" && !canGoBack ? predictiveBackEnabled : null;
   const previewBack =
-    predictiveBackEnabled && canGoBack && segments[0] === "(pages)";
+    predictiveBackEnabled && canGoBack && firstSegment === "(pages)";
 
   useLayoutEffect(() => {
     if (predictiveBack?.configure) {
@@ -160,9 +155,9 @@ function RootLayout() {
   });
   const { onRootLayout: onLayoutRootView, released } = useStartup({
     assetsReady: fontsLoaded || !!fontError,
-    routeReady: segments.length > 0,
-    inTabs: segments[0] === "(tabs)",
-    activeTab: segments.at(1) ?? "index",
+    routeReady: firstSegment !== undefined,
+    inTabs: firstSegment === "(tabs)",
+    activeTab: activeTab ?? "index",
     needsOnboarding: !onboardingCompleted && !isBound && courseCount === 0,
   });
 
@@ -193,7 +188,6 @@ function RootLayout() {
   }, [released]);
 
   useEffect(() => {
-    const firstSegment = segments[0] as string | undefined;
     const inOnboarding = firstSegment === "onboarding";
     const isSetupSideRoute =
       firstSegment === "browser" || firstSegment === "(pages)";
@@ -209,14 +203,20 @@ function RootLayout() {
     }
 
     if (!onboardingCompleted && !inOnboarding && !isSetupSideRoute) {
-      router.replace("/onboarding" as never);
+      router.replace("/onboarding");
       return;
     }
 
     if (onboardingCompleted && inOnboarding) {
       router.replace("/");
     }
-  }, [completeOnboarding, courseCount, isBound, onboardingCompleted, segments]);
+  }, [
+    completeOnboarding,
+    courseCount,
+    isBound,
+    onboardingCompleted,
+    firstSegment,
+  ]);
 
   useEffect(() => {
     scheduleWeeklyReminders().catch(() => {});

@@ -6,6 +6,7 @@ plugins {
 group = 'dev.tokenteam.iwut'
 
 expoModule {
+  v2 true
   canBePublished = false
 }
 

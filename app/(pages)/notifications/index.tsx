@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList } from "@shopify/flash-list";
-import { router, Stack } from "expo-router";
+import { type Href, router } from "expo-router";
+import { Stack } from "expo-router/stack";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -129,7 +130,7 @@ export default function NotificationsScreen() {
     if (!url || !kind) return;
     haptic();
     if (kind === "internal") {
-      router.push(url as never);
+      router.push(url as Href);
       return;
     }
     Linking.openURL(url).catch(() =>

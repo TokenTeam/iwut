@@ -1,9 +1,6 @@
 {
   "platforms": ["android", "ios"],
-  "android": {
-    "modules": ["dev.tokenteam.iwut.telemetry.TelemetryModule"]
-  },
-  "ios": {
+  "apple": {
     "modules": ["TelemetryModule"]
   }
 }

@@ -11,50 +11,54 @@ import android.os.Bundle
 import android.util.DisplayMetrics
 import android.util.SizeF
 import android.webkit.WebView
-import expo.modules.kotlin.functions.Queues
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.react.androidContextOrNull
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@ExpoModule("Diagnostics")
 class DiagnosticsModule : Module() {
-    override fun definition() = ModuleDefinition {
-        Name("Diagnostics")
-
-        AsyncFunction("clearWebViewCache") {
-            val view = WebView(requireNotNull(appContext.reactContext))
-            try {
-                view.clearCache(true)
-            } finally {
-                view.destroy()
-            }
-        }.runOnQueue(Queues.MAIN)
-
-        AsyncFunction("getResourceCacheBytes") {
-            val cache = requireNotNull(appContext.reactContext).cacheDir
-            File(cache, "image_manager_disk_cache").sizeBytes() +
-                File(cache, "WebView/Default/HTTP Cache").sizeBytes() +
-                File(cache, "WebView/Cache").sizeBytes()
+    @JS
+    suspend fun clearWebViewCache(): Unit = withContext(Dispatchers.Main.immediate) {
+        val view = WebView(requireNotNull(androidContextOrNull))
+        try {
+            view.clearCache(true)
+        } finally {
+            view.destroy()
         }
+    }
 
-        AsyncFunction("getCacheSizes") {
-            val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction null
-            val cache = context.cacheDir
-            val external = context.externalCacheDir
-            val webView = File(context.applicationInfo.dataDir, "app_webview")
-            mapOf(
-                "cache" to cache.sizeBytes(),
-                "webViewCache" to File(cache, "WebView").sizeBytes(),
-                "imageCache" to File(cache, "image_manager_disk_cache").sizeBytes(),
-                "externalCache" to external?.sizeBytes(),
-                "logs" to external?.let { File(it, "logs").sizeBytes() },
-                "webViewData" to webView.sizeBytes(),
-            )
-        }
+    @JS
+    suspend fun getResourceCacheBytes(): Long = withContext(Dispatchers.IO) {
+        val cache = requireNotNull(androidContextOrNull).cacheDir
+        File(cache, "image_manager_disk_cache").sizeBytes() +
+            File(cache, "WebView/Default/HTTP Cache").sizeBytes() +
+            File(cache, "WebView/Cache").sizeBytes()
+    }
 
-        AsyncFunction("getNativeDiagnostics") {
-            val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction null
-            collectDiagnostics(context)
-        }
+    @JS
+    suspend fun getCacheSizes(): Map<String, Long?>? = withContext(Dispatchers.IO) {
+        val context = androidContextOrNull?.applicationContext ?: return@withContext null
+        val cache = context.cacheDir
+        val external = context.externalCacheDir
+        val webView = File(context.applicationInfo.dataDir, "app_webview")
+        mapOf(
+            "cache" to cache.sizeBytes(),
+            "webViewCache" to File(cache, "WebView").sizeBytes(),
+            "imageCache" to File(cache, "image_manager_disk_cache").sizeBytes(),
+            "externalCache" to external?.sizeBytes(),
+            "logs" to external?.let { File(it, "logs").sizeBytes() },
+            "webViewData" to webView.sizeBytes(),
+        )
+    }
+
+    @JS
+    suspend fun getNativeDiagnostics(): Map<String, Any?>? = withContext(Dispatchers.IO) {
+        val context = androidContextOrNull?.applicationContext ?: return@withContext null
+        collectDiagnostics(context)
     }
 
     private fun File.sizeBytes(): Long = canonicalFile.walkTopDown()

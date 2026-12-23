@@ -45,7 +45,6 @@ class ScheduleWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_AUTO_REFRESH = "dev.tokenteam.iwut.widget.AUTO_REFRESH"
 
-        // Do not use `0` for request code
         const val BROADCAST_REQUEST_CODE = 1234
         const val ACTIVITY_REQUEST_CODE = 1235
 
@@ -212,10 +211,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 .filter { it > nowMin }
                 .minOrNull()
 
-            // Refresh exactly when today's next class ends; once today's classes
-            // are all over, fall back to the next local midnight so the date /
-            // weekday labels and the "tomorrow" courses roll over promptly
-            // instead of waiting for the ~30min periodic update.
+            // 当天课程结束后在本地午夜刷新，避免跨天后仍显示旧课表
             val alarmTime = if (nextEndMin != null) {
                 Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, nextEndMin / 60)

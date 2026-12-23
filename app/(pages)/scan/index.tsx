@@ -7,10 +7,10 @@ import {
 import {
   Redirect,
   router,
-  Stack,
   useIsFocused,
   useLocalSearchParams,
 } from "expo-router";
+import { Stack } from "expo-router/stack";
 import { useCallback, useEffect, useRef } from "react";
 import {
   ActivityIndicator,
@@ -34,9 +34,7 @@ export default function ScanRoute() {
   const data = getFirstParam(params.data);
 
   if (data !== null) {
-    return (
-      <Redirect href={{ pathname: "/share" as never, params: { data } }} />
-    );
+    return <Redirect href={{ pathname: "/share", params: { data } }} />;
   }
 
   return <ScanScreen />;
@@ -165,7 +163,7 @@ function ScanCamera() {
       scanLockedRef.current = true;
       log.debug("Barcode received");
       router.push({
-        pathname: "/share" as never,
+        pathname: "/share",
         params: { data: scan.data },
       });
       haptic();

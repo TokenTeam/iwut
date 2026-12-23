@@ -1,17 +1,16 @@
 import ExpoModulesCore
 import WidgetKit
 
-public class WidgetModule: Module {
-    public func definition() -> ModuleDefinition {
-        Name("Widget")
+@ExpoModule("Widget")
+public final class WidgetModule: Module {
+    @JS(.concurrent)
+    func setWidgetData(key: String, json: String) async {
+        let defaults = UserDefaults(suiteName: "group.dev.tokenteam.iwut")
+        defaults?.set(json, forKey: key)
+    }
 
-        AsyncFunction("setWidgetData") { (key: String, json: String) in
-            let defaults = UserDefaults(suiteName: "group.dev.tokenteam.iwut")
-            defaults?.set(json, forKey: key)
-        }
-
-        AsyncFunction("reloadWidgets") {
-            WidgetCenter.shared.reloadAllTimelines()
-        }
+    @JS(.concurrent)
+    func reloadWidgets() async {
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }

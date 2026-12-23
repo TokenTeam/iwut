@@ -43,20 +43,7 @@ object ScheduleData {
         }
     }
 
-    /**
-     * Returns a Context whose resources resolve strings using the in-app
-     * language synced from React Native, falling back to the device-level
-     * locale when nothing has been synced yet (e.g. widget added before
-     * first launch).
-     *
-     * The fallback intentionally avoids returning `context` as-is: on Android
-     * 13+, the app process's `context.resources.configuration.locales` can
-     * carry a stale per-app override left over from a previous in-app choice,
-     * which would make the widget render in the wrong language. We instead
-     * derive the locale from `LocaleManager.systemLocales` (API 33+) or
-     * `Resources.getSystem()` (older) so the widget always reflects either
-     * the explicit in-app choice or the true device locale.
-     */
+    // 未同步应用语言时直接读取系统语言，避免沿用进程里残留的语言设置
     fun localizedContext(context: Context): Context {
         val prefs = context.getSharedPreferences("widget_data", Context.MODE_PRIVATE)
         val stored = prefs.getString("lang", null)

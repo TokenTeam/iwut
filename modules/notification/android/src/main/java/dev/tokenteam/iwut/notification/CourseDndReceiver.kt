@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 
-/** Works without React Native running, including after reboot or an application update. */
 class CourseDndReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
