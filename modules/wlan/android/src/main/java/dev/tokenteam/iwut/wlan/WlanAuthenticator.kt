@@ -105,7 +105,7 @@ internal class WlanAuthenticator(context: Context) {
             if (!response.isSuccessful) {
                 throw IllegalStateException("Unable to obtain CSRF token")
             }
-            val body = response.body?.string()
+            val body = response.body.string().takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Empty CSRF response")
             return JSONObject(body).getString("csrf_token")
         }
@@ -137,7 +137,7 @@ internal class WlanAuthenticator(context: Context) {
             if (!response.isSuccessful) {
                 throw IllegalStateException("Login request failed")
             }
-            val objectValue = JSONObject(response.body?.string().orEmpty())
+            val objectValue = JSONObject(response.body.string())
             val message = objectValue.optString("msg").takeIf { it.isNotBlank() }
             return if (objectValue.optInt("code", -1) == 0) {
                 WlanLoginResult(STATUS_CONNECTED, message)
