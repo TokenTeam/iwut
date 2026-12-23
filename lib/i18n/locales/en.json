@@ -511,6 +511,8 @@
     "deleted": "Deleted \"{name}\""
   },
   "scan": {
+    "back": "Back",
+    "torch": "Flashlight",
     "title": "Scan",
     "hint": "Place the QR code inside the frame",
     "permissionTitle": "Camera permission required",

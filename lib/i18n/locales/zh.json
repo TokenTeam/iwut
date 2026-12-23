@@ -511,6 +511,8 @@
     "deleted": "已删除「{name}」"
   },
   "scan": {
+    "back": "返回",
+    "torch": "手电筒",
     "title": "扫一扫",
     "hint": "将二维码放入框中",
     "permissionTitle": "需要相机权限",

@@ -11,14 +11,17 @@ import {
   useLocalSearchParams,
 } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
   Pressable,
+  StyleSheet,
+  useWindowDimensions,
   Text,
   View,
 } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useHaptics } from "@/hooks/use-haptics";
@@ -67,7 +70,7 @@ function ScanScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "black" }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: false, statusBarStyle: "light" }} />
       {permission?.granted ? (
         focused && <ScanCamera />
       ) : (
@@ -81,58 +84,91 @@ function ScanScreen() {
 
       <View
         pointerEvents="box-none"
+        className="absolute inset-x-0 flex-row items-center justify-between"
         style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          paddingTop: insets.top + 8,
-          paddingHorizontal: 20,
-          paddingBottom: insets.bottom + 28,
-          justifyContent: "space-between",
+          top: insets.top + 8,
+          paddingLeft: insets.left + 16,
+          paddingRight: insets.right + 16,
         }}
       >
-        <View className="flex-row items-center justify-between">
-          <Pressable
-            className="h-11 w-11 items-center justify-center rounded-full bg-black/45 active:bg-black/60"
-            onPress={leaveScan}
-          >
-            <Ionicons name="chevron-back" size={24} color="white" />
-          </Pressable>
-          <Text className="text-lg font-semibold text-white">
-            {t("scan.title")}
-          </Text>
-          <View className="h-11 w-11" />
-        </View>
-
-        {permission?.granted ? (
-          <View className="items-center" pointerEvents="none">
-            <View
-              style={{
-                width: 256,
-                height: 256,
-                borderWidth: 2,
-                borderColor: "rgba(255,255,255,0.88)",
-                borderRadius: 28,
-                backgroundColor: "rgba(0,0,0,0.08)",
-              }}
-            />
-            <Text className="mt-5 text-center text-sm text-white/85">
-              {t("scan.hint")}
-            </Text>
-          </View>
-        ) : (
-          <View />
-        )}
-
-        <View />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("scan.back")}
+          className="h-11 w-11 items-center justify-center rounded-full bg-black/45 active:bg-black/60"
+          onPress={leaveScan}
+        >
+          <Ionicons name="chevron-back" size={24} color="white" />
+        </Pressable>
+        <Text
+          className="text-lg font-semibold text-white"
+          style={styles.shadow}
+        >
+          {t("scan.title")}
+        </Text>
+        <View pointerEvents="none" className="h-11 w-11" />
       </View>
     </View>
   );
 }
 
+function ScanGuide() {
+  const t = useT();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const top = insets.top + 64;
+  const available = height - top - insets.bottom - 56;
+  const size = Math.max(
+    48,
+    Math.floor(
+      Math.min(320, (width - insets.left - insets.right) * 0.72, available),
+    ),
+  );
+  const x = (width - size) / 2;
+  const y = top + (available - size) * 0.45;
+  const cutout = `M${x + 20} ${y} h${size - 40} q20 0 20 20 v${size - 40} q0 20 -20 20 h-${size - 40} q-20 0 -20 -20 v-${size - 40} q0 -20 20 -20 Z`;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width={width} height={height}>
+        <Path
+          fill="rgba(0,0,0,0.52)"
+          fillRule="evenodd"
+          d={`M0 0 H${width} V${height} H0 Z ${cutout}`}
+        />
+        <Path d={cutout} stroke="rgba(255,255,255,0.28)" fill="none" />
+        {[0, 90, 180, 270].map((angle) => (
+          <Path
+            key={angle}
+            transform={`rotate(${angle} ${width / 2} ${y + size / 2})`}
+            d={`M${x} ${y + 34} v-14 q0 -20 20 -20 h14`}
+            fill="none"
+            stroke="white"
+            strokeWidth={4}
+            strokeLinecap="round"
+          />
+        ))}
+      </Svg>
+      <Text
+        className="absolute inset-x-4 text-center text-sm font-medium text-white"
+        style={[styles.shadow, { top: y + size + 20 }]}
+      >
+        {t("scan.hint")}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  shadow: {
+    textShadowColor: "rgba(0,0,0,0.65)",
+    textShadowRadius: 4,
+    textShadowOffset: { width: 0, height: 1 },
+  },
+});
+
 function ScanCamera() {
+  const [torch, setTorch] = useState(false);
+  const t = useT();
+  const insets = useSafeAreaInsets();
   const haptic = useHaptics();
   const scanLockedRef = useRef(false);
   const invalidEventReportedRef = useRef(false);
@@ -172,20 +208,45 @@ function ScanCamera() {
   );
 
   return (
-    <CameraView
-      style={{ flex: 1 }}
-      facing="back"
-      mode="picture"
-      barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-      onBarcodeScanned={handleScanned}
-      onCameraReady={() => log.debug("Camera ready")}
-      onMountError={({ message }) => {
-        reportError(new Error(message), {
-          module: "scan",
-          stage: "camera-mount",
-        });
-      }}
-    />
+    <>
+      <CameraView
+        enableTorch={torch}
+        style={{ flex: 1 }}
+        facing="back"
+        mode="picture"
+        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+        onBarcodeScanned={handleScanned}
+        onCameraReady={() => log.debug("Camera ready")}
+        onMountError={({ message }) => {
+          reportError(new Error(message), {
+            module: "scan",
+            stage: "camera-mount",
+          });
+        }}
+      />
+      <ScanGuide />
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel={t("scan.torch")}
+        accessibilityState={{ checked: torch }}
+        onPress={() => {
+          setTorch((v) => !v);
+          haptic();
+        }}
+        className="absolute h-11 w-11 items-center justify-center rounded-full active:opacity-70"
+        style={{
+          top: insets.top + 8,
+          right: insets.right + 16,
+          backgroundColor: torch ? "white" : "rgba(0,0,0,0.45)",
+        }}
+      >
+        <Ionicons
+          name={torch ? "flashlight" : "flashlight-outline"}
+          size={22}
+          color={torch ? "#171717" : "white"}
+        />
+      </Pressable>
+    </>
   );
 }
 
@@ -225,7 +286,9 @@ function PermissionState({
 
   return (
     <View className="flex-1 items-center justify-center px-8">
-      <Ionicons name="camera-outline" size={44} color="white" />
+      <View className="h-20 w-20 items-center justify-center rounded-full bg-white/10">
+        <Ionicons name="camera-outline" size={36} color="white" />
+      </View>
       <Text className="mt-4 text-center text-lg font-semibold text-white">
         {t("scan.permissionTitle")}
       </Text>
@@ -235,7 +298,7 @@ function PermissionState({
           : t("scan.permissionDesc")}
       </Text>
       <Pressable
-        className="mt-6 rounded-full bg-white px-5 py-3 active:bg-neutral-200"
+        className="mt-6 rounded-full bg-blue-500 px-6 py-3 active:bg-blue-600"
         onPress={() => {
           if (denied && !canAskAgain) {
             void openPermissionSettings();
@@ -244,7 +307,7 @@ function PermissionState({
           onRequest();
         }}
       >
-        <Text className="font-semibold text-neutral-900">
+        <Text className="font-semibold text-white">
           {denied && !canAskAgain
             ? t("scan.openSettings")
             : t("scan.grantPermission")}
