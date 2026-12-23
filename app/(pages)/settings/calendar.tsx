@@ -18,7 +18,6 @@ import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { MenuGroup, MenuItem } from "@/components/ui/menu-item";
 import { PermissionSettingsSheet } from "@/components/ui/permission-settings-sheet";
-import { BUILTIN_PALETTE_NAME_KEYS } from "@/constants/course-palettes";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { MAX_SECTION, MAX_WEEK } from "@/lib/course-weeks";
 import { useT } from "@/lib/i18n";
@@ -127,7 +126,6 @@ export default function CalendarSettingsScreen() {
   const setShowOtherWeekCourses = useScheduleStore(
     (s) => s.setShowOtherWeekCourses,
   );
-  const colorPalette = useScheduleStore((s) => s.colorPalette);
 
   const courses = useCourseStore((s) => s.courses);
   const termStart = useCourseStore((s) => s.termStart);
@@ -349,9 +347,6 @@ export default function CalendarSettingsScreen() {
     });
   };
 
-  const paletteKey = BUILTIN_PALETTE_NAME_KEYS[colorPalette.name];
-  const paletteDisplayName = paletteKey ? t(paletteKey) : colorPalette.name;
-
   return (
     <>
       <Stack.Screen options={{ title: t("calendarSet.title") }} />
@@ -452,22 +447,6 @@ export default function CalendarSettingsScreen() {
                 />
               )
             }
-          />
-        </MenuGroup>
-
-        <MenuGroup title={t("calendarSet.customGroup")}>
-          <MenuItem
-            icon="palette"
-            iconBg="#5856D6"
-            label={t("calendarSet.palette")}
-            value={paletteDisplayName}
-            href="/settings/course/palette"
-          />
-          <MenuItem
-            icon="tune"
-            iconBg="#0EA5E9"
-            label={t("calendarSet.visualStyle")}
-            href="/settings/schedule-visual"
           />
         </MenuGroup>
       </ScrollView>

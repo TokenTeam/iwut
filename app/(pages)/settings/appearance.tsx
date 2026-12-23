@@ -12,6 +12,7 @@ import Toast from "react-native-toast-message";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { MenuGroup, MenuItem } from "@/components/ui/menu-item";
+import { BUILTIN_PALETTE_NAME_KEYS } from "@/constants/course-palettes";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
@@ -51,6 +52,9 @@ export default function AppearanceScreen() {
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [showBgPicker, setShowBgPicker] = useState(false);
+  const paletteName = useScheduleStore((s) => s.colorPalette.name);
+  const paletteKey = BUILTIN_PALETTE_NAME_KEYS[paletteName];
+  const paletteDisplayName = paletteKey ? t(paletteKey) : paletteName;
   const pendingImagePick = useRef(false);
   const imagePickInProgress = useRef(false);
 
@@ -131,13 +135,9 @@ export default function AppearanceScreen() {
     if (imagePickInProgress.current) return;
     imagePickInProgress.current = true;
     haptic();
+    pendingImagePick.current = Platform.OS !== "web";
     setShowBgPicker(false);
-    if (Platform.OS === "ios") {
-      // 等待原生弹窗关闭后再打开图片选择器
-      pendingImagePick.current = true;
-    } else {
-      void pickImage();
-    }
+    if (Platform.OS === "web") void pickImage();
   };
 
   const handleBgPickerDismiss = () => {
@@ -218,6 +218,22 @@ export default function AppearanceScreen() {
                 : t("appearance.bgNone")
             }
             onPress={() => setShowBgPicker(true)}
+          />
+        </MenuGroup>
+
+        <MenuGroup title={t("appearance.customGroup")}>
+          <MenuItem
+            icon="palette"
+            iconBg="#5856D6"
+            label={t("appearance.palette")}
+            value={paletteDisplayName}
+            href="/settings/course/palette"
+          />
+          <MenuItem
+            icon="tune"
+            iconBg="#0EA5E9"
+            label={t("scheduleVisual.title")}
+            href="/settings/schedule-visual"
           />
         </MenuGroup>
 

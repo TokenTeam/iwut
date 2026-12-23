@@ -100,6 +100,15 @@ export function getNextShanghaiMidnight(ms: number): number {
   return (getShanghaiDateIndex(ms) + 1) * DAY_MS - SHANGHAI_OFFSET_MS;
 }
 
+export function getTermWeekRange(termStart: string, week: number) {
+  const monday = getTermWeekMondayMs(termStart, week);
+  if (monday == null) return null;
+  return [monday, monday + 6 * DAY_MS].map((ms) => {
+    const date = shanghaiView(ms);
+    return { m: date.getUTCMonth() + 1, d: date.getUTCDate() };
+  });
+}
+
 export function getTermWeekMonthLabel(
   termStart: string,
   week: number,

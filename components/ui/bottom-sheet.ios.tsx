@@ -1,8 +1,10 @@
 import { Host, RNHostView } from "@expo/ui";
+import { StyleSheet } from "react-native";
 import { BottomSheet as NativeBottomSheet, Group } from "@expo/ui/swift-ui";
 import {
   fixedSize,
   frame,
+  interactiveDismissDisabled,
   presentationBackground,
   presentationDragIndicator,
 } from "@expo/ui/swift-ui/modifiers";
@@ -19,7 +21,7 @@ export function BottomSheet(props: Readonly<BottomSheetProps>) {
 
   return (
     <Host
-      style={{ position: "absolute" }}
+      style={StyleSheet.absoluteFill}
       pointerEvents="none"
       colorScheme={colorScheme}
     >
@@ -27,7 +29,8 @@ export function BottomSheet(props: Readonly<BottomSheetProps>) {
         isPresented={props.visible}
         fitToContents
         onIsPresentedChange={(presented) => {
-          if (!presented) props.onClose();
+          if (!presented && props.visible && props.dismissible !== false)
+            props.onClose();
         }}
         onDismiss={props.onDismiss}
       >
@@ -36,6 +39,7 @@ export function BottomSheet(props: Readonly<BottomSheetProps>) {
             fixedSize({ horizontal: false, vertical: true }),
             frame({ maxWidth: Infinity, alignment: "topLeading" }),
             presentationDragIndicator("visible"),
+            interactiveDismissDisabled(props.dismissible === false),
             presentationBackground(
               colorScheme === "dark" ? "#262626" : "#ffffff",
             ),

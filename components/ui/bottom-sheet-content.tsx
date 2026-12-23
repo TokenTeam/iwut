@@ -5,6 +5,8 @@ export interface BottomSheetProps {
   visible: boolean;
   onClose: () => void;
   onDismiss?: () => void;
+  disableAndroidSwipe?: boolean;
+  dismissible?: boolean;
   title?: string;
   children: ReactNode;
 }
@@ -12,13 +14,19 @@ export interface BottomSheetProps {
 export function BottomSheetContent({
   title,
   children,
-}: Readonly<Pick<BottomSheetProps, "title" | "children">>) {
+  disableAndroidSwipe,
+}: Readonly<
+  Pick<BottomSheetProps, "title" | "children" | "disableAndroidSwipe">
+>) {
   return (
     <View
       collapsable={false}
-      style={{ paddingTop: Platform.OS === "ios" ? 32 : 0 }}
+      accessibilityViewIsModal
+      style={{
+        paddingTop: Platform.OS === "ios" ? 32 : disableAndroidSwipe ? 12 : 0,
+      }}
     >
-      {Platform.OS === "android" && (
+      {Platform.OS === "android" && !disableAndroidSwipe && (
         <View
           pointerEvents="none"
           accessible={false}

@@ -1,294 +1,203 @@
 import { Slider } from "@react-native-assets/slider";
 import { Stack } from "expo-router";
-import { type ComponentProps, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useState } from "react";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useShallow } from "zustand/react/shallow";
 
+import { ScheduleVisualPreview } from "@/components/layout/schedule-visual-preview";
+import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { MenuGroup, MenuItem } from "@/components/ui/menu-item";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useT } from "@/lib/i18n";
-import { useScheduleStore } from "@/store/schedule";
+import {
+  DEFAULT_SCHEDULE_VISUAL,
+  type ScheduleVisualSettings,
+  useScheduleStore,
+} from "@/store/schedule";
+
+type Field = keyof ScheduleVisualSettings;
+const cellFields = [
+  "courseCellOpacity",
+  "otherWeekCellOpacity",
+  "locatorCellOpacity",
+] as const;
+const backgroundFields = [
+  "backgroundImageOpacity",
+  "backgroundImageBlurRadius",
+] as const;
 
 export default function ScheduleVisualScreen() {
   useMarkRouteInteractive();
   const t = useT();
-  const scheme = useColorScheme();
-  const isDark = scheme === "dark";
-  const backgroundImageOpacity = useScheduleStore(
-    (s) => s.backgroundImageOpacity,
+  const { height, fontScale } = useWindowDimensions();
+  const dark = useColorScheme() === "dark";
+  const accent = dark ? "#60a5fa" : "#2563eb";
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [activeSlider, setActiveSlider] = useState<Field | null>(null);
+  const [draft, setDraft] = useState<{ field: Field; value: number } | null>(
+    null,
   );
-  const backgroundImageBlurRadius = useScheduleStore(
-    (s) => s.backgroundImageBlurRadius,
+  const settings = useScheduleStore(
+    useShallow((s) => ({
+      backgroundImageOpacity: s.backgroundImageOpacity,
+      backgroundImageBlurRadius: s.backgroundImageBlurRadius,
+      courseCellOpacity: s.courseCellOpacity,
+      otherWeekCellOpacity: s.otherWeekCellOpacity,
+      locatorCellOpacity: s.locatorCellOpacity,
+    })),
   );
-  const courseCellOpacity = useScheduleStore((s) => s.courseCellOpacity);
-  const otherWeekCellOpacity = useScheduleStore((s) => s.otherWeekCellOpacity);
-  const locatorCellOpacity = useScheduleStore((s) => s.locatorCellOpacity);
-  const setBackgroundImageOpacity = useScheduleStore(
-    (s) => s.setBackgroundImageOpacity,
+  const values = draft ? { ...settings, [draft.field]: draft.value } : settings;
+  const canReset = [...cellFields, ...backgroundFields].some(
+    (field) => settings[field] !== DEFAULT_SCHEDULE_VISUAL[field],
   );
-  const setBackgroundImageBlurRadius = useScheduleStore(
-    (s) => s.setBackgroundImageBlurRadius,
-  );
-  const setCourseCellOpacity = useScheduleStore((s) => s.setCourseCellOpacity);
-  const setOtherWeekCellOpacity = useScheduleStore(
-    (s) => s.setOtherWeekCellOpacity,
-  );
-  const setLocatorCellOpacity = useScheduleStore(
-    (s) => s.setLocatorCellOpacity,
-  );
-  const resetScheduleVisual = useScheduleStore((s) => s.resetScheduleVisual);
-  const [sliderResetVersion, setSliderResetVersion] = useState(0);
+  const labels = {
+    courseCellOpacity: t("scheduleVisual.courseCellOpacity"),
+    otherWeekCellOpacity: t("scheduleVisual.otherWeekCellOpacity"),
+    locatorCellOpacity: t("scheduleVisual.locatorCellOpacity"),
+    backgroundImageOpacity: t("scheduleVisual.bgOpacity"),
+    backgroundImageBlurRadius: t("scheduleVisual.bgBlur"),
+  };
 
-  const handleReset = () => {
-    resetScheduleVisual();
-    setSliderResetVersion((v) => v + 1);
+  const icons = {
+    courseCellOpacity: ["dashboard", "#34C759"],
+    otherWeekCellOpacity: ["event-busy", "#64748B"],
+    locatorCellOpacity: ["my-location", "#FF9500"],
+    backgroundImageOpacity: ["opacity", "#0EA5E9"],
+    backgroundImageBlurRadius: ["blur-on", "#8B5CF6"],
+  } as const;
+
+  const renderSlider = (field: Field) => {
+    const unlock = () =>
+      setActiveSlider((active) => (active === field ? null : active));
+    const [icon, iconBg] = icons[field];
+    const blur = field === "backgroundImageBlurRadius";
+    const max = blur ? 30 : 100;
+    const factor = blur ? 1 : 100;
+    const number = Math.round(values[field] * factor);
+    const display = blur
+      ? t("scheduleVisual.blurValue", { n: number })
+      : number + "%";
+    const commit = (next: number) => {
+      const value = Math.max(0, Math.min(max, Math.round(next))) / factor;
+      if (value !== settings[field])
+        useScheduleStore.setState({ [field]: value });
+      setDraft(null);
+    };
+    return (
+      <View key={field} className="flex-row items-start gap-3 px-4 pb-1 pt-3">
+        <View
+          className="size-8 items-center justify-center rounded-lg"
+          style={{ backgroundColor: iconBg }}
+        >
+          <IconSymbol name={icon} size={18} color="#fff" />
+        </View>
+        <View className="flex-1">
+          <View className="min-h-8 flex-row items-center gap-3">
+            <Text className="flex-1 text-base text-neutral-900 dark:text-neutral-100">
+              {labels[field]}
+            </Text>
+            <Text
+              className="text-sm text-neutral-500 dark:text-neutral-400"
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
+              {display}
+            </Text>
+          </View>
+          <Slider
+            onStartShouldSetResponderCapture={() => {
+              setActiveSlider(field);
+              return false;
+            }}
+            onTouchEnd={unlock}
+            onTouchCancel={unlock}
+            onSlidingStart={() => setActiveSlider(field)}
+            accessible
+            accessibilityLabel={labels[field]}
+            accessibilityRole="adjustable"
+            accessibilityValue={{ min: 0, max, now: number, text: display }}
+            accessibilityActions={[
+              { name: "increment" },
+              { name: "decrement" },
+            ]}
+            onAccessibilityAction={({ nativeEvent }) =>
+              commit(number + (nativeEvent.actionName === "increment" ? 1 : -1))
+            }
+            value={number}
+            maximumValue={max}
+            step={1}
+            onValueChange={(next) => setDraft({ field, value: next / factor })}
+            onSlidingComplete={(next) => {
+              unlock();
+              commit(next);
+            }}
+            minimumTrackTintColor={dark ? "#72adff" : "#438cf5"}
+            maximumTrackTintColor={dark ? "#414751" : "#e6edf7"}
+            thumbTintColor={accent}
+            thumbStyle={{
+              borderWidth: 4,
+              borderColor: dark ? "#404040" : "#fff",
+              boxShadow: dark
+                ? "0 1px 5px rgba(0,0,0,0.55)"
+                : "0 1px 5px rgba(15,40,80,0.22)",
+            }}
+            thumbSize={22}
+            trackHeight={7}
+            style={{ height: 40, marginHorizontal: 10, marginTop: -4 }}
+          />
+        </View>
+      </View>
+    );
   };
 
   return (
     <>
       <Stack.Screen options={{ title: t("scheduleVisual.title") }} />
       <ScrollView
+        scrollEnabled={activeSlider === null}
         className="flex-1 bg-neutral-100 dark:bg-neutral-900"
-        contentContainerClassName="px-4 pt-4 pb-8"
         contentInsetAdjustmentBehavior="automatic"
+        stickyHeaderIndices={height > 575 && fontScale < 1.5 ? [0] : undefined}
+        contentContainerStyle={{ paddingBottom: 40 }}
       >
-        <MenuGroup title={t("scheduleVisual.backgroundGroup")}>
-          <SettingSlider
-            label={t("scheduleVisual.bgOpacity")}
-            value={backgroundImageOpacity}
-            onValueChange={setBackgroundImageOpacity}
-            valueLabel={formatPercent(backgroundImageOpacity)}
-            minLabel="0%"
-            maxLabel="100%"
-            icon="opacity"
-            accentColor="#0ea5e9"
-            min={0}
-            max={1}
-            step={0.01}
-            isDark={isDark}
-            resetVersion={sliderResetVersion}
+        <View className="bg-neutral-100 px-4 pt-4 pb-4 dark:bg-neutral-900">
+          <ScheduleVisualPreview
+            key={dark ? "dark" : "light"}
+            values={values}
+            initialDark={dark}
           />
-          <SettingSlider
-            label={t("scheduleVisual.bgBlur")}
-            value={backgroundImageBlurRadius}
-            onValueChange={setBackgroundImageBlurRadius}
-            valueLabel={t("scheduleVisual.blurValue", {
-              n: backgroundImageBlurRadius,
-            })}
-            minLabel="0px"
-            maxLabel="30px"
-            icon="blur-on"
-            accentColor="#8b5cf6"
-            min={0}
-            max={30}
-            step={1}
-            isDark={isDark}
-            resetVersion={sliderResetVersion}
-          />
-        </MenuGroup>
-
-        <MenuGroup title={t("scheduleVisual.cellsGroup")}>
-          <SettingSlider
-            label={t("scheduleVisual.courseCellOpacity")}
-            value={courseCellOpacity}
-            onValueChange={setCourseCellOpacity}
-            valueLabel={formatPercent(courseCellOpacity)}
-            minLabel="0%"
-            maxLabel="100%"
-            icon="dashboard"
-            accentColor="#22c55e"
-            min={0}
-            max={1}
-            step={0.01}
-            isDark={isDark}
-            resetVersion={sliderResetVersion}
-          />
-          <SettingSlider
-            label={t("scheduleVisual.otherWeekCellOpacity")}
-            value={otherWeekCellOpacity}
-            onValueChange={setOtherWeekCellOpacity}
-            valueLabel={formatPercent(otherWeekCellOpacity)}
-            minLabel="0%"
-            maxLabel="100%"
-            icon="event-busy"
-            accentColor="#64748b"
-            min={0}
-            max={1}
-            step={0.01}
-            isDark={isDark}
-            resetVersion={sliderResetVersion}
-          />
-          <SettingSlider
-            label={t("scheduleVisual.locatorCellOpacity")}
-            value={locatorCellOpacity}
-            onValueChange={setLocatorCellOpacity}
-            valueLabel={formatPercent(locatorCellOpacity)}
-            minLabel="0%"
-            maxLabel="100%"
-            icon="my-location"
-            accentColor="#f59e0b"
-            min={0}
-            max={1}
-            step={0.01}
-            isDark={isDark}
-            resetVersion={sliderResetVersion}
-          />
-        </MenuGroup>
-
-        <MenuGroup title={t("scheduleVisual.actionsGroup")}>
-          <MenuItem
-            icon="restart-alt"
-            iconBg="#3b82f6"
-            label={t("scheduleVisual.reset")}
-            showArrow={false}
-            onPress={handleReset}
-          />
-        </MenuGroup>
+        </View>
+        <View className="px-4">
+          <MenuGroup title={t("scheduleVisual.cellsGroup")}>
+            {cellFields.map(renderSlider)}
+          </MenuGroup>
+          <MenuGroup title={t("scheduleVisual.backgroundGroup")}>
+            {backgroundFields.map(renderSlider)}
+          </MenuGroup>
+          <MenuGroup>
+            <MenuItem
+              icon="restart-alt"
+              iconBg="#3b82f6"
+              label={t("scheduleVisual.reset")}
+              disabled={!canReset}
+              showArrow={false}
+              onPress={() => setConfirmReset(true)}
+            />
+          </MenuGroup>
+        </View>
       </ScrollView>
+      <ConfirmSheet
+        visible={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title={t("scheduleVisual.reset")}
+        description={t("scheduleVisual.resetDescription")}
+        onConfirm={() => {
+          setConfirmReset(false);
+          setDraft(null);
+          useScheduleStore.getState().resetScheduleVisual();
+        }}
+      />
     </>
   );
-}
-
-function formatPercent(value: number): string {
-  return `${Math.round(value * 100)}%`;
-}
-
-function SettingSlider({
-  label,
-  value,
-  valueLabel,
-  minLabel,
-  maxLabel,
-  icon,
-  accentColor,
-  onValueChange,
-  min,
-  max,
-  step,
-  isDark,
-  resetVersion,
-}: {
-  label: string;
-  value: number;
-  valueLabel: string;
-  minLabel: string;
-  maxLabel: string;
-  icon: ComponentProps<typeof IconSymbol>["name"];
-  accentColor: string;
-  onValueChange: (value: number) => void;
-  min: number;
-  max: number;
-  step: number;
-  isDark: boolean;
-  resetVersion: number;
-}) {
-  const iconBg = withAlpha(accentColor, isDark ? 0.22 : 0.14);
-  const valueBg = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
-  const valueColor = isDark ? "#e5e5e5" : "#525252";
-  const boundColor = isDark ? "#737373" : "#a3a3a3";
-
-  return (
-    <View style={{ paddingHorizontal: 16, paddingVertical: 13, gap: 10 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-        }}
-      >
-        <View
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: iconBg,
-          }}
-        >
-          <IconSymbol name={icon} size={18} color={accentColor} />
-        </View>
-        <Text
-          style={{
-            flex: 1,
-            fontSize: 16,
-            color: isDark ? "#f5f5f5" : "#171717",
-          }}
-        >
-          {label}
-        </Text>
-        <Text
-          style={{
-            minWidth: 54,
-            textAlign: "right",
-            fontSize: 12,
-            fontWeight: "700",
-            fontVariant: ["tabular-nums"],
-            color: valueColor,
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 999,
-            overflow: "hidden",
-            backgroundColor: valueBg,
-          }}
-        >
-          {valueLabel}
-        </Text>
-      </View>
-      <View style={{ paddingLeft: 44, gap: 4 }}>
-        <Slider
-          key={resetVersion}
-          value={value}
-          minimumValue={min}
-          maximumValue={max}
-          step={step}
-          onValueChange={(next) => onValueChange(Number(next.toFixed(2)))}
-          minimumTrackTintColor={accentColor}
-          maximumTrackTintColor={isDark ? "#404040" : "#d4d4d4"}
-          thumbTintColor={accentColor}
-          thumbStyle={{
-            borderWidth: 3,
-            borderColor: isDark ? "#262626" : "#fff",
-          }}
-          thumbSize={24}
-          trackHeight={5}
-          style={{ height: 34 }}
-        />
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 11,
-              color: boundColor,
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {minLabel}
-          </Text>
-          <Text
-            style={{
-              fontSize: 11,
-              color: boundColor,
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {maxLabel}
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function withAlpha(hex: string, alpha: number): string {
-  const normalized = hex.replace("#", "");
-  const r = parseInt(normalized.slice(0, 2), 16);
-  const g = parseInt(normalized.slice(2, 4), 16);
-  const b = parseInt(normalized.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${alpha})`;
 }

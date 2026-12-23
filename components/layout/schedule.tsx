@@ -28,6 +28,7 @@ import { WEEKDAY_KEYS } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useLatest } from "@/hooks/use-latest";
+import { courseCellColor, gridColors } from "@/lib/schedule-colors";
 import { buildColorMap, getCourseColor } from "@/lib/course-colors";
 import { MAX_WEEK } from "@/lib/course-weeks";
 import { getTermWeekDayNumbers, getTermWeekMonthLabel } from "@/lib/date";
@@ -137,13 +138,6 @@ const SLOT_LIST_VISIBLE_HEIGHT =
   SLOT_ROW_HEIGHT * MAX_VISIBLE_SLOT_ROWS +
   Math.round(SLOT_ROW_HEIGHT * 0.45);
 
-interface RgbaColor {
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
-
 function pct(n: number): `${number}%` {
   return `${n}%` as `${number}%`;
 }
@@ -160,80 +154,6 @@ function alignToSectionGroup(
     start: startGroup[0],
     end: endGroup[endGroup.length - 1],
   };
-}
-
-function clampUnit(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
-function formatRgba({ r, g, b, a }: RgbaColor): string {
-  return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${clampUnit(a)})`;
-}
-
-function parseColor(color: string): RgbaColor | null {
-  const rgbMatch = color.match(/^rgba?\(([^)]+)\)$/i);
-  if (rgbMatch) {
-    const parts = rgbMatch[1].split(",").map((p) => p.trim());
-    if (parts.length >= 3) {
-      const r = Number.parseFloat(parts[0]);
-      const g = Number.parseFloat(parts[1]);
-      const b = Number.parseFloat(parts[2]);
-      const a = parts.length >= 4 ? Number.parseFloat(parts[3]) : 1;
-      if ([r, g, b, a].every(Number.isFinite)) {
-        return { r, g, b, a: clampUnit(a) };
-      }
-    }
-  }
-
-  const shortHexMatch = color.match(/^#([0-9a-f]{3})$/i);
-  if (shortHexMatch) {
-    const [r, g, b] = shortHexMatch[1].split("").map((c) => c + c);
-    return {
-      r: parseInt(r, 16),
-      g: parseInt(g, 16),
-      b: parseInt(b, 16),
-      a: 1,
-    };
-  }
-
-  const hexMatch = color.match(/^#([0-9a-f]{6})$/i);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    return {
-      r: parseInt(hex.slice(0, 2), 16),
-      g: parseInt(hex.slice(2, 4), 16),
-      b: parseInt(hex.slice(4, 6), 16),
-      a: 1,
-    };
-  }
-
-  return null;
-}
-
-function withColorOpacity(color: string, opacity: number): string {
-  const rgba = parseColor(color);
-  if (!rgba) return color;
-  return formatRgba({ ...rgba, a: rgba.a * clampUnit(opacity) });
-}
-
-function withColorAlpha(color: string, opacity: number): string {
-  const rgba = parseColor(color);
-  if (!rgba) return color;
-  return formatRgba({ ...rgba, a: opacity });
-}
-
-function blendColorOver(color: string, surfaceColor: string): string {
-  const foreground = parseColor(color);
-  const surface = parseColor(surfaceColor);
-  if (!foreground || !surface) return color;
-
-  const alpha = foreground.a;
-  return formatRgba({
-    r: foreground.r * alpha + surface.r * (1 - alpha),
-    g: foreground.g * alpha + surface.g * (1 - alpha),
-    b: foreground.b * alpha + surface.b * (1 - alpha),
-    a: 1,
-  });
 }
 
 function buildWeekDays(
@@ -368,11 +288,13 @@ const WeekPanel = React.memo(function WeekPanel({
 
 function WeekPager({
   week,
+  previewingWeek,
   renderPanel,
   onWeekChange,
   onReady,
 }: {
   week: number;
+  previewingWeek: boolean;
   renderPanel: (week: number) => ReactNode;
   onWeekChange?: (week: number) => void;
   onReady?: () => void;
@@ -385,7 +307,7 @@ function WeekPager({
   const pagerRef = useRef<PagerView>(null);
   const draggingRef = useRef(false);
   const reportedReadyRef = useRef(false);
-  const isAligned = selectedWeek === week;
+  const isAligned = !previewingWeek && selectedWeek === week;
 
   const reportReady = () => {
     if (reportedReadyRef.current) return;
@@ -395,10 +317,16 @@ function WeekPager({
 
   useLayoutEffect(() => {
     draggingRef.current = false;
-    if (isFocused && selectedWeek !== null && selectedWeek !== week) {
+    // 滚轮只更新预览层，关闭后再同步原生分页
+    if (
+      !previewingWeek &&
+      isFocused &&
+      selectedWeek !== null &&
+      selectedWeek !== week
+    ) {
       pagerRef.current?.setPageWithoutAnimation(week - 1);
     }
-  }, [isFocused, selectedWeek, week]);
+  }, [isFocused, previewingWeek, selectedWeek, week]);
 
   const handlePageSelected = (event: PagerViewOnPageSelectedEvent) => {
     const nextWeek = event.nativeEvent.position + 1;
@@ -432,8 +360,9 @@ function WeekPager({
         >
           {WEEK_DATA.map((panelWeek) => (
             <View key={panelWeek} style={styles.fill} collapsable={false}>
-              {panelWeek === week ||
-              (isAligned && Math.abs(panelWeek - week) === 1)
+              {!previewingWeek &&
+              (panelWeek === week ||
+                (isAligned && Math.abs(panelWeek - week) === 1))
                 ? renderPanel(panelWeek)
                 : null}
             </View>
@@ -453,6 +382,7 @@ export function Schedule({
   courses,
   week,
   currentWeek,
+  previewingWeek = false,
   today,
   termStart,
   onWeekChange,
@@ -461,6 +391,7 @@ export function Schedule({
   courses: Course[];
   week: number;
   currentWeek: number;
+  previewingWeek?: boolean;
   today?: number;
   termStart?: string;
   onWeekChange?: (week: number) => void;
@@ -496,21 +427,12 @@ export function Schedule({
   const locatorCellOpacity = useScheduleStore((s) => s.locatorCellOpacity);
   const paletteColors = colorPalette.colors;
   const hasBgImage = !!backgroundImageUri;
-  const scheduleSurfaceColor = isDark ? "#000000" : "#ffffff";
   const mutedColor = isDark ? "#a3a3a3" : "#737373";
   const subtleColor = isDark ? "#525252" : "#a3a3a3";
   const primaryTextColor = isDark ? "#e5e5e5" : "#1c1c1e";
-  const otherWeekCardColor = isDark ? "#545458" : "#ebebf5";
   const otherWeekAccentColor = isDark ? "#525252" : "#9ca3af";
-  const otherWeekTextColor = isDark ? "#d4d4d4" : "#737373";
-  const locatorBaseBg = hasBgImage
-    ? "rgba(255,255,255,0.08)"
-    : isDark
-      ? "rgba(255,255,255,0.03)"
-      : "rgba(0,0,0,0.02)";
-  const locatorBg = withColorOpacity(locatorBaseBg, locatorCellOpacity);
-  const otherWeekBg = withColorAlpha(otherWeekCardColor, otherWeekCellOpacity);
-  const otherWeekBorderColor = withColorAlpha(otherWeekCardColor, 0.32);
+  const { locatorBg, otherWeekBg, otherWeekBorderColor, otherWeekTextColor } =
+    gridColors(isDark, hasBgImage, locatorCellOpacity);
 
   const dayLabels = useMemo(
     () => WEEKDAY_KEYS.map((key) => localT(key)),
@@ -732,17 +654,19 @@ export function Schedule({
     () => ({
       nameFontSize,
       roomFontSize,
+      fillOpacity: courseCellOpacity,
       borderColor: "transparent",
       nameColor: "#fff",
       roomColor: "rgba(255,255,255,0.85)",
       tag: "",
     }),
-    [nameFontSize, roomFontSize],
+    [nameFontSize, roomFontSize, courseCellOpacity],
   );
   const otherTheme: ScheduleCellTheme = useMemo(
     () => ({
       nameFontSize,
       roomFontSize,
+      fillOpacity: otherWeekCellOpacity,
       borderColor: otherWeekBorderColor,
       nameColor: otherWeekTextColor,
       roomColor: otherWeekTextColor,
@@ -751,6 +675,7 @@ export function Schedule({
     [
       nameFontSize,
       roomFontSize,
+      otherWeekCellOpacity,
       otherWeekBorderColor,
       otherWeekTextColor,
       otherWeekTag,
@@ -762,16 +687,13 @@ export function Schedule({
     for (const course of courses) {
       if (backgrounds.has(course.name)) continue;
       const courseColor = colorOf(course.name);
-      const stableCourseColor = hasBgImage
-        ? blendColorOver(courseColor, scheduleSurfaceColor)
-        : courseColor;
       backgrounds.set(
         course.name,
-        withColorOpacity(stableCourseColor, courseCellOpacity),
+        courseCellColor(courseColor, hasBgImage, isDark),
       );
     }
     return backgrounds;
-  }, [courses, colorOf, hasBgImage, scheduleSurfaceColor, courseCellOpacity]);
+  }, [courses, colorOf, hasBgImage, isDark]);
 
   const renderPanel = useCallback(
     (panelWeek: number) => (
@@ -922,6 +844,7 @@ export function Schedule({
             <WeekPager
               key={availableWidth}
               week={week}
+              previewingWeek={previewingWeek}
               renderPanel={renderPanel}
               onWeekChange={onWeekChange}
               onReady={onReady}

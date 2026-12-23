@@ -78,6 +78,9 @@
     "vacationSub": "假期愉快~"
   },
   "course": {
+    "chooseWeek": "选择周次",
+    "backToWeek": "回到本周",
+    "thisWeek": "本周",
     "selectImportType": "选择导入类型",
     "drawer": {
       "manage": "课程管理",
@@ -351,6 +354,8 @@
   },
   "appearance": {
     "title": "外观设置",
+    "customGroup": "个性化",
+    "palette": "配色方案",
     "themeGroup": "主题",
     "theme": "主题",
     "themeSystem": "跟随系统",
@@ -414,23 +419,25 @@
     "pickerOtherWarning": "同步到第三方/云日历可能较慢，课程需等待系统后台同步后才会完整显示",
     "removeConfirmTitle": "移除日历同步",
     "removeConfirmDesc": "移除其他日历中的课程时，可能需要你下拉通知栏手动确认删除，请留意系统通知。",
-    "removeConfirmOk": "继续移除",
-    "customGroup": "个性化",
-    "palette": "配色方案",
-    "visualStyle": "课表外观"
+    "removeConfirmOk": "继续移除"
   },
   "scheduleVisual": {
     "title": "课表外观",
-    "backgroundGroup": "背景",
-    "cellsGroup": "格子",
-    "actionsGroup": "操作",
-    "bgOpacity": "背景图",
-    "bgBlur": "背景图模糊",
+    "backgroundGroup": "背景图片",
+    "cellsGroup": "格子透明度",
+    "bgOpacity": "不透明度",
+    "bgBlur": "模糊半径",
     "blurValue": "{n}px",
-    "courseCellOpacity": "课程格子",
+    "courseCellOpacity": "本周课程",
     "otherWeekCellOpacity": "非本周课程",
-    "locatorCellOpacity": "定位格子",
-    "reset": "恢复默认"
+    "locatorCellOpacity": "空白定位格",
+    "reset": "恢复默认",
+    "preview": "预览",
+    "resetDescription": "将自定义设置恢复默认值，背景图片和配色方案保持不变。",
+    "math": "高等数学",
+    "english": "大学英语",
+    "physics": "大学物理",
+    "design": "设计基础"
   },
   "courseAdd": {
     "titleAdd": "添加课程",

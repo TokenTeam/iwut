@@ -1,15 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
 import {
   type ReactNode,
-  startTransition,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
-import { Modal, Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import Animated, {
   Easing,
   interpolate,
@@ -37,7 +35,8 @@ import { TabBackground } from "@/components/layout/tab-background";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { MorphingIcon } from "@/components/ui/morphing-icon";
-import { ScrollPicker } from "@/components/ui/scroll-picker";
+import { CurrentWeekButton } from "@/components/layout/current-week-button";
+import { WeekPickerSheet } from "@/components/layout/week-picker-sheet";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
@@ -312,13 +311,6 @@ export default function CourseScreen() {
     setWeek(clamped);
   };
 
-  // 降低课表更新的优先级，避免快速选择周次时阻塞滚动
-  const handleWeekPickerSelect = useCallback((index: number) => {
-    startTransition(() => {
-      setWeek(index + 1);
-    });
-  }, []);
-
   const handleReimport = () => {
     haptic();
     setShowTypePicker(true);
@@ -386,7 +378,13 @@ export default function CourseScreen() {
 
             <Pressable
               className="min-w-20 max-w-40 items-center"
-              onPress={() => setShowWeekPicker(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t("course.chooseWeek")}
+              accessibilityValue={{ text: t("common.weekN", { n: week }) }}
+              onPress={() => {
+                haptic();
+                setShowWeekPicker(true);
+              }}
             >
               <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
                 {t("common.weekN", { n: week })}
@@ -403,32 +401,13 @@ export default function CourseScreen() {
             </Pressable>
           </View>
 
-          <Pressable
-            className="min-w-12 max-w-20 items-center"
-            style={{
-              opacity: week !== currentWeek ? 1 : 0,
-            }}
-            disabled={week === currentWeek}
+          <CurrentWeekButton
+            hidden={week === currentWeek}
             onPress={() => {
               haptic();
-              setWeek(getCurrentWeek(termStart));
+              setWeek(currentWeek);
             }}
-          >
-            <Ionicons name="today-outline" size={18} color="#3b82f6" />
-            <Text
-              style={{
-                fontSize: 9,
-                color: "#3b82f6",
-                fontWeight: "500",
-                marginTop: 1,
-              }}
-            >
-              {t("common.monthDay", {
-                m: new Date().getMonth() + 1,
-                d: new Date().getDate(),
-              })}
-            </Text>
-          </Pressable>
+          />
         </View>
 
         <Schedule
@@ -438,6 +417,7 @@ export default function CourseScreen() {
           today={!isVacation(termStart) ? today : undefined}
           termStart={termStart}
           onWeekChange={goToWeek}
+          previewingWeek={showWeekPicker}
           onReady={handleScheduleReady}
         />
 
@@ -497,37 +477,16 @@ export default function CourseScreen() {
             </Pressable>
           </>
         )}
-
-        <Modal
-          visible={showWeekPicker}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowWeekPicker(false)}
-        >
-          <View className="flex-1 justify-end">
-            <Pressable
-              className="absolute inset-0"
-              onPress={() => setShowWeekPicker(false)}
-            >
-              <LinearGradient
-                colors={["rgba(0,0,0,0.03)", "rgba(0,0,0,0.1)"]}
-                className="flex-1"
-              />
-            </Pressable>
-            <View className="rounded-t-2xl overflow-hidden">
-              <View className="bg-white pb-8 pt-5 dark:bg-neutral-800">
-                <ScrollPicker
-                  items={Array.from({ length: MAX_WEEK }, (_, i) =>
-                    t("common.weekN", { n: i + 1 }),
-                  )}
-                  selectedIndex={week - 1}
-                  onSelect={handleWeekPickerSelect}
-                />
-              </View>
-            </View>
-          </View>
-        </Modal>
       </View>
+
+      <WeekPickerSheet
+        visible={showWeekPicker}
+        termStart={termStart}
+        week={week}
+        currentWeek={currentWeek}
+        onSelect={setWeek}
+        onClose={() => setShowWeekPicker(false)}
+      />
 
       <GetCourse ref={importerRef} />
 

@@ -19,7 +19,10 @@ export function BottomSheet(props: Readonly<BottomSheetProps>) {
     >
       <NativeBottomSheet
         isPresented={props.visible}
+        shouldDismissOnBackPress={props.dismissible}
+        shouldDismissOnClickOutside={props.dismissible}
         onDismiss={() => {
+          if (props.dismissible === false) return;
           props.onClose();
           props.onDismiss?.();
         }}

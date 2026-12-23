@@ -78,6 +78,9 @@
     "vacationSub": "Have a great break!"
   },
   "course": {
+    "chooseWeek": "Choose week",
+    "backToWeek": "Back to this week",
+    "thisWeek": "This week",
     "selectImportType": "Choose import type",
     "drawer": {
       "manage": "Courses",
@@ -351,6 +354,8 @@
   },
   "appearance": {
     "title": "Appearance",
+    "customGroup": "Personalize",
+    "palette": "Color palette",
     "themeGroup": "Theme",
     "theme": "Theme",
     "themeSystem": "Follow system",
@@ -414,23 +419,25 @@
     "pickerOtherWarning": "Syncing to a third-party/cloud calendar can be slow; courses may take a while to fully appear after the system finishes syncing in the background.",
     "removeConfirmTitle": "Remove calendar sync",
     "removeConfirmDesc": "When removing courses from other calendars, you may need to pull down the notification shade and confirm the deletion manually. Keep an eye out for a system notification.",
-    "removeConfirmOk": "Remove",
-    "customGroup": "Personalize",
-    "palette": "Color palette",
-    "visualStyle": "Schedule appearance"
+    "removeConfirmOk": "Remove"
   },
   "scheduleVisual": {
     "title": "Schedule appearance",
-    "backgroundGroup": "Background",
-    "cellsGroup": "Cells",
-    "actionsGroup": "Actions",
-    "bgOpacity": "Background image",
-    "bgBlur": "Background blur",
+    "backgroundGroup": "Background image",
+    "cellsGroup": "Cell opacity",
+    "bgOpacity": "Opacity",
+    "bgBlur": "Blur radius",
     "blurValue": "{n}px",
-    "courseCellOpacity": "Course cells",
-    "otherWeekCellOpacity": "Other-week courses",
-    "locatorCellOpacity": "Locator cells",
-    "reset": "Reset to default"
+    "courseCellOpacity": "This week",
+    "otherWeekCellOpacity": "Other weeks",
+    "locatorCellOpacity": "Empty slots",
+    "reset": "Reset to default",
+    "preview": "Preview",
+    "resetDescription": "Custom settings will return to their defaults. Your background image and color palette will stay the same.",
+    "math": "Calculus",
+    "english": "English",
+    "physics": "Physics",
+    "design": "Design"
   },
   "courseAdd": {
     "titleAdd": "Add course",

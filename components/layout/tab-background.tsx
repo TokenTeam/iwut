@@ -8,6 +8,7 @@ import {
 
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { DEFAULT_SCHEDULE_VISUAL, useScheduleStore } from "@/store/schedule";
+import { CourseBackgroundBlur } from "./course-background-blur";
 
 const styles = StyleSheet.create({
   clip: { overflow: "hidden" },
@@ -41,6 +42,16 @@ export function TabBackground({
   const blurRadius = isCourseTab
     ? backgroundImageBlurRadius
     : DEFAULT_SCHEDULE_VISUAL.backgroundImageBlurRadius;
+  if (opacity <= 0) return null;
+  const headerHeight = insets.top + 150;
+  const image = (
+    <Image
+      source={{ uri: backgroundImageUri }}
+      style={[StyleSheet.absoluteFill, { opacity }]}
+      contentFit="cover"
+      blurRadius={blurRadius}
+    />
+  );
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
@@ -53,20 +64,24 @@ export function TabBackground({
           [windowAnchor]: 0,
         }}
       >
-        <Image
-          source={{ uri: backgroundImageUri }}
-          style={[StyleSheet.absoluteFill, { opacity }]}
-          contentFit="cover"
-          blurRadius={blurRadius}
-        />
+        {isCourseTab && blurRadius < 14 ? (
+          <CourseBackgroundBlur
+            headerHeight={Math.min(headerHeight, windowHeight)}
+            height={windowHeight}
+          >
+            {image}
+          </CourseBackgroundBlur>
+        ) : (
+          image
+        )}
         <LinearGradient
           colors={[
-            `rgba(${scrimColor},0.85)`,
-            `rgba(${scrimColor},0.35)`,
+            `rgba(${scrimColor},${isCourseTab ? 0.76 : 0.85})`,
+            `rgba(${scrimColor},${isCourseTab ? 0.42 : 0.35})`,
             `rgba(${scrimColor},0)`,
           ]}
           locations={[0, 0.55, 1]}
-          style={[styles.canvas, { top: 0, height: insets.top + 150 }]}
+          style={[styles.canvas, { top: 0, height: headerHeight }]}
         />
       </View>
     </View>

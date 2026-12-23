@@ -13,7 +13,10 @@ import {
 } from "@/lib/schedule-grid";
 import type { Course } from "@/store/course";
 
+import { CourseCellFill } from "./course-cell-fill";
+
 export interface ScheduleCellTheme {
+  fillOpacity: number;
   nameFontSize: number;
   roomFontSize: number;
   borderColor: string;
@@ -59,7 +62,6 @@ const CourseCell = memo(function CourseCell({
       style={{
         position: "absolute",
         ...rect,
-        backgroundColor: bg,
         borderWidth: isOther ? 1 : 0,
         borderColor: theme.borderColor,
         borderRadius: 6,
@@ -70,6 +72,7 @@ const CourseCell = memo(function CourseCell({
       onPress={() => onPress(course, isOther, sectionRange)}
       onLongPress={() => onLongPress(course, isOther, sectionRange)}
     >
+      <CourseCellFill color={bg} opacity={theme.fillOpacity} />
       <View
         style={{
           flex: 1,

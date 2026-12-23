@@ -40,7 +40,8 @@ export function LabImportSheet({ visible, onClose }: Props) {
   return (
     <BottomSheet
       visible={visible}
-      onClose={submitting ? () => {} : onClose}
+      dismissible={!submitting}
+      onClose={onClose}
       title={t("course.labImportTitle")}
     >
       {visible && (
