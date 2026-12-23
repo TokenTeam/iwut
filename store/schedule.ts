@@ -18,9 +18,9 @@ export interface ScheduleVisualSettings {
 export const DEFAULT_SCHEDULE_VISUAL: ScheduleVisualSettings = {
   backgroundImageOpacity: 0.25,
   backgroundImageBlurRadius: 0,
-  courseCellOpacity: 1,
+  courseCellOpacity: 0.92,
   otherWeekCellOpacity: 0.14,
-  locatorCellOpacity: 1,
+  locatorCellOpacity: 0.55,
 };
 
 const SCHEDULE_PERSIST_VERSION = 1;

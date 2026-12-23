@@ -53,55 +53,71 @@ function parseColor(color: string): RgbaColor | null {
   return null;
 }
 
-function withColorOpacity(color: string, opacity: number): string {
-  const rgba = parseColor(color);
-  if (!rgba) return color;
-  return formatRgba({ ...rgba, a: rgba.a * clampUnit(opacity) });
+export interface CellColors {
+  background: string;
+  nameColor: string;
+  roomColor: string;
 }
 
-function withColorAlpha(color: string, opacity: number): string {
-  const rgba = parseColor(color);
-  if (!rgba) return color;
-  return formatRgba({ ...rgba, a: opacity });
+function mix({ r, g, b }: RgbaColor, opacity: number, base: number): RgbaColor {
+  const a = clampUnit(opacity);
+  const channel = (c: number) => Math.round(base + (c - base) * a);
+  return { r: channel(r), g: channel(g), b: channel(b), a: 1 };
 }
 
-function blendColorOver(color: string, surfaceColor: string): string {
-  const foreground = parseColor(color);
-  const surface = parseColor(surfaceColor);
-  if (!foreground || !surface) return color;
-
-  const alpha = foreground.a;
-  return formatRgba({
-    r: foreground.r * alpha + surface.r * (1 - alpha),
-    g: foreground.g * alpha + surface.g * (1 - alpha),
-    b: foreground.b * alpha + surface.b * (1 - alpha),
-    a: 1,
-  });
+function linear(channel: number) {
+  const s = channel / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
-export function courseCellColor(
+export function courseCellColors(
   color: string,
-  hasImage: boolean,
   dark: boolean,
-) {
-  return hasImage ? blendColorOver(color, dark ? "#000000" : "#ffffff") : color;
+  opacity: number,
+  imageOpacity: number,
+): CellColors {
+  const surface = dark ? 0 : 255;
+  const source = parseColor(color);
+  const tint = source && mix(source, source.a, surface);
+  const base = surface + (128 - surface) * clampUnit(imageOpacity);
+  const { r, g, b } = tint
+    ? mix(tint, opacity, base)
+    : { r: base, g: base, b: base };
+  const luminance =
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  const darkInk = luminance > 0.2;
+  const strong = luminance > 0.3 || luminance < 0.1;
+  const nameColor = darkInk ? (strong ? "#111827" : "#000") : "#fff";
+  return {
+    background: tint ? formatRgba(tint) : color,
+    nameColor,
+    roomColor: strong
+      ? darkInk
+        ? "rgba(17,24,39,0.86)"
+        : "rgba(255,255,255,0.88)"
+      : nameColor,
+  };
 }
 
 export function gridColors(
   dark: boolean,
-  hasImage: boolean,
+  imageOpacity: number,
   locatorOpacity: number,
+  otherOpacity: number,
 ) {
-  const other = dark ? "#545458" : "#ebebf5";
-  const locator = hasImage
-    ? "rgba(255,255,255,0.08)"
-    : dark
-      ? "rgba(255,255,255,0.03)"
-      : "rgba(0,0,0,0.02)";
+  const image = clampUnit(imageOpacity);
+  const locator = dark ? { r: 203, g: 213, b: 225 } : { r: 71, g: 85, b: 105 };
+  const other = dark ? { r: 91, g: 105, b: 126 } : { r: 174, g: 188, b: 206 };
   return {
-    locatorBg: withColorOpacity(locator, locatorOpacity),
-    otherWeekBg: other,
-    otherWeekBorderColor: withColorAlpha(other, 0.32),
-    otherWeekTextColor: dark ? "#d4d4d4" : "#737373",
+    locatorBg: formatRgba({
+      ...locator,
+      a: clampUnit(locatorOpacity) * ((dark ? 0.1 : 0.065) + image * 0.06),
+    }),
+    otherWeekBg: formatRgba({ ...other, a: 1 }),
+    otherWeekBorderColor: formatRgba({
+      ...locator,
+      a: Math.min(0.28, otherOpacity * 1.2),
+    }),
+    otherWeekTextColor: dark ? "#e2e8f0" : "#334155",
   };
 }

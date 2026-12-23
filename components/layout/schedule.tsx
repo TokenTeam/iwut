@@ -28,7 +28,11 @@ import { WEEKDAY_KEYS } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useLatest } from "@/hooks/use-latest";
-import { courseCellColor, gridColors } from "@/lib/schedule-colors";
+import {
+  type CellColors,
+  courseCellColors,
+  gridColors,
+} from "@/lib/schedule-colors";
 import { buildColorMap, getCourseColor } from "@/lib/course-colors";
 import { MAX_WEEK } from "@/lib/course-weeks";
 import { getTermWeekDayNumbers, getTermWeekMonthLabel } from "@/lib/date";
@@ -185,7 +189,7 @@ interface WeekPanelProps {
   locatorBg: string;
   isDark: boolean;
   mutedColor: string;
-  courseBackgrounds: ReadonlyMap<string, string>;
+  courseColors: ReadonlyMap<string, CellColors>;
   otherWeekBg: string;
   onCoursePress: (
     course: Course,
@@ -216,7 +220,7 @@ const WeekPanel = React.memo(function WeekPanel({
   locatorBg,
   isDark,
   mutedColor,
-  courseBackgrounds,
+  courseColors,
   otherWeekBg,
   onCoursePress,
   onCourseLongPress,
@@ -275,7 +279,7 @@ const WeekPanel = React.memo(function WeekPanel({
           mutedColor={mutedColor}
           currentCourses={weekDays[dayIdx].current}
           otherCourses={weekDays[dayIdx].visibleOther}
-          courseBackgrounds={courseBackgrounds}
+          courseColors={courseColors}
           otherWeekBg={otherWeekBg}
           onCoursePress={handlePress}
           onCourseLongPress={handleLongPress}
@@ -426,13 +430,15 @@ export function Schedule({
   const otherWeekCellOpacity = useScheduleStore((s) => s.otherWeekCellOpacity);
   const locatorCellOpacity = useScheduleStore((s) => s.locatorCellOpacity);
   const paletteColors = colorPalette.colors;
-  const hasBgImage = !!backgroundImageUri;
+  const imageOpacity = useScheduleStore((s) =>
+    backgroundImageUri ? s.backgroundImageOpacity : 0,
+  );
   const mutedColor = isDark ? "#a3a3a3" : "#737373";
   const subtleColor = isDark ? "#525252" : "#a3a3a3";
   const primaryTextColor = isDark ? "#e5e5e5" : "#1c1c1e";
   const otherWeekAccentColor = isDark ? "#525252" : "#9ca3af";
   const { locatorBg, otherWeekBg, otherWeekBorderColor, otherWeekTextColor } =
-    gridColors(isDark, hasBgImage, locatorCellOpacity);
+    gridColors(isDark, imageOpacity, locatorCellOpacity, otherWeekCellOpacity);
 
   const dayLabels = useMemo(
     () => WEEKDAY_KEYS.map((key) => localT(key)),
@@ -656,11 +662,11 @@ export function Schedule({
       roomFontSize,
       fillOpacity: courseCellOpacity,
       borderColor: "transparent",
-      nameColor: "#fff",
-      roomColor: "rgba(255,255,255,0.85)",
+      nameColor: isDark ? "#fff" : "#111827",
+      roomColor: isDark ? "#fff" : "#111827",
       tag: "",
     }),
-    [nameFontSize, roomFontSize, courseCellOpacity],
+    [nameFontSize, roomFontSize, courseCellOpacity, isDark],
   );
   const otherTheme: ScheduleCellTheme = useMemo(
     () => ({
@@ -682,18 +688,18 @@ export function Schedule({
     ],
   );
 
-  const courseBackgrounds = useMemo(() => {
-    const backgrounds = new Map<string, string>();
+  const courseColors = useMemo(() => {
+    const backgrounds = new Map<string, CellColors>();
     for (const course of courses) {
       if (backgrounds.has(course.name)) continue;
       const courseColor = colorOf(course.name);
       backgrounds.set(
         course.name,
-        courseCellColor(courseColor, hasBgImage, isDark),
+        courseCellColors(courseColor, isDark, courseCellOpacity, imageOpacity),
       );
     }
     return backgrounds;
-  }, [courses, colorOf, hasBgImage, isDark]);
+  }, [courses, colorOf, isDark, courseCellOpacity, imageOpacity]);
 
   const renderPanel = useCallback(
     (panelWeek: number) => (
@@ -713,7 +719,7 @@ export function Schedule({
         locatorBg={locatorBg}
         isDark={isDark}
         mutedColor={mutedColor}
-        courseBackgrounds={courseBackgrounds}
+        courseColors={courseColors}
         otherWeekBg={otherWeekBg}
         onCoursePress={handleCoursePress}
         onCourseLongPress={handleCourseLongPress}
@@ -737,7 +743,7 @@ export function Schedule({
       locatorBg,
       isDark,
       mutedColor,
-      courseBackgrounds,
+      courseColors,
       otherWeekBg,
       handleCoursePress,
       handleCourseLongPress,

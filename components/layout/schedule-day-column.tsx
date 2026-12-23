@@ -1,3 +1,4 @@
+import type { CellColors } from "@/lib/schedule-colors";
 import { memo, useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -30,6 +31,7 @@ const CourseCell = memo(function CourseCell({
   isOther,
   rect,
   bg,
+  colors,
   theme,
   stackCount = 1,
   sectionRange,
@@ -40,6 +42,7 @@ const CourseCell = memo(function CourseCell({
   isOther: boolean;
   rect: ScheduleRect;
   bg: string;
+  colors?: CellColors;
   theme: ScheduleCellTheme;
   stackCount?: number;
   sectionRange: CourseSectionRange;
@@ -72,7 +75,10 @@ const CourseCell = memo(function CourseCell({
       onPress={() => onPress(course, isOther, sectionRange)}
       onLongPress={() => onLongPress(course, isOther, sectionRange)}
     >
-      <CourseCellFill color={bg} opacity={theme.fillOpacity} />
+      <CourseCellFill
+        color={colors?.background ?? bg}
+        opacity={theme.fillOpacity}
+      />
       <View
         style={{
           flex: 1,
@@ -85,7 +91,7 @@ const CourseCell = memo(function CourseCell({
           style={{
             fontSize: theme.nameFontSize,
             fontWeight: "bold",
-            color: theme.nameColor,
+            color: colors?.nameColor ?? theme.nameColor,
             lineHeight: theme.nameFontSize + 4,
           }}
         >
@@ -95,7 +101,7 @@ const CourseCell = memo(function CourseCell({
           <Text
             style={{
               fontSize: theme.roomFontSize,
-              color: theme.roomColor,
+              color: colors?.roomColor ?? theme.roomColor,
             }}
           >
             {theme.tag}
@@ -105,7 +111,7 @@ const CourseCell = memo(function CourseCell({
       <Text
         style={{
           fontSize: theme.roomFontSize,
-          color: theme.roomColor,
+          color: colors?.roomColor ?? theme.roomColor,
           flexShrink: 0,
           marginTop: 2,
         }}
@@ -151,7 +157,7 @@ export const DayColumn = memo(function DayColumn({
   mutedColor,
   currentCourses,
   otherCourses,
-  courseBackgrounds,
+  courseColors,
   otherWeekBg,
   onCoursePress,
   onCourseLongPress,
@@ -171,7 +177,7 @@ export const DayColumn = memo(function DayColumn({
   mutedColor: string;
   currentCourses: Course[];
   otherCourses: Course[];
-  courseBackgrounds: ReadonlyMap<string, string>;
+  courseColors: ReadonlyMap<string, CellColors>;
   otherWeekBg: string;
   onCoursePress: (
     course: Course,
@@ -221,11 +227,8 @@ export const DayColumn = memo(function DayColumn({
         course={cell.course}
         isOther={isOther}
         rect={cell.rect}
-        bg={
-          isOther
-            ? otherWeekBg
-            : (courseBackgrounds.get(cell.course.name) ?? "transparent")
-        }
+        bg={isOther ? otherWeekBg : "transparent"}
+        colors={isOther ? undefined : courseColors.get(cell.course.name)}
         theme={isOther ? otherTheme : currentTheme}
         stackCount={cell.count}
         sectionRange={cell.range}

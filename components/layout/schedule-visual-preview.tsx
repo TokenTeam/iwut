@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { CourseCellFill } from "./course-cell-fill";
 import { useT } from "@/lib/i18n";
-import { courseCellColor, gridColors } from "@/lib/schedule-colors";
+import { courseCellColors, gridColors } from "@/lib/schedule-colors";
 import {
   type ScheduleVisualSettings,
   useScheduleStore,
@@ -23,8 +23,14 @@ export function ScheduleVisualPreview({
 
   const uri = useScheduleStore((s) => s.backgroundImageUri);
   const palette = useScheduleStore((s) => s.colorPalette.colors);
+  const imageOpacity = uri ? values.backgroundImageOpacity : 0;
   const { locatorBg, otherWeekBg, otherWeekBorderColor, otherWeekTextColor } =
-    gridColors(dark, !!uri, values.locatorCellOpacity);
+    gridColors(
+      dark,
+      imageOpacity,
+      values.locatorCellOpacity,
+      values.otherWeekCellOpacity,
+    );
 
   const columns = [
     {
@@ -153,6 +159,12 @@ export function ScheduleVisualPreview({
                     />
                   );
                 const color = palette[index % palette.length] ?? "#3b82f6";
+                const colors = courseCellColors(
+                  color,
+                  dark,
+                  values.courseCellOpacity,
+                  imageOpacity,
+                );
                 return (
                   <View
                     key={position}
@@ -165,11 +177,7 @@ export function ScheduleVisualPreview({
                     ]}
                   >
                     <CourseCellFill
-                      color={
-                        other
-                          ? otherWeekBg
-                          : courseCellColor(color, !!uri, dark)
-                      }
+                      color={other ? otherWeekBg : colors.background}
                       opacity={
                         other
                           ? values.otherWeekCellOpacity
@@ -179,7 +187,9 @@ export function ScheduleVisualPreview({
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={{ color: other ? otherWeekTextColor : "#fff" }}
+                      style={{
+                        color: other ? otherWeekTextColor : colors.nameColor,
+                      }}
                       className="text-center text-xs font-semibold"
                     >
                       {name}
@@ -188,9 +198,7 @@ export function ScheduleVisualPreview({
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       style={{
-                        color: other
-                          ? otherWeekTextColor
-                          : "rgba(255,255,255,0.85)",
+                        color: other ? otherWeekTextColor : colors.roomColor,
                       }}
                       className="mt-0.5 text-center text-[10px]"
                     >
