@@ -21,10 +21,11 @@ import Animated, {
 } from "react-native-reanimated";
 import Toast from "react-native-toast-message";
 import { scheduleOnRN } from "react-native-worklets";
+import { ChevronDown, ChevronUp } from "lucide";
+import { MorphIcon } from "react-native-morphicons";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { TabBackground } from "@/components/layout/tab-background";
-import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { SwipeToRead } from "@/components/ui/swipe-to-read";
 import {
   setNotificationsRead,
@@ -294,9 +295,8 @@ export default function NotificationsScreen() {
                   importantForAccessibility="no-hide-descendants"
                   className="h-6 w-6 items-center justify-center"
                 >
-                  <MorphingIcon
-                    icon="chevron"
-                    active={readExpanded}
+                  <MorphIcon
+                    icon={readExpanded ? ChevronUp : ChevronDown}
                     size={16}
                     color={isDark ? "#a3a3a3" : "#737373"}
                   />

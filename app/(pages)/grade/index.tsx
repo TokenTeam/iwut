@@ -2,10 +2,11 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Redirect, Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { ChevronDown, ChevronUp } from "lucide";
+import { MorphIcon } from "react-native-morphicons";
 
 import { TabBackground } from "@/components/layout/tab-background";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
-import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAcademicImport } from "@/hooks/use-academic-import";
 import { useHaptics } from "@/hooks/use-haptics";
@@ -90,9 +91,8 @@ function GradeHeader({
               {selectedTerm ?? t("grade.rangeAll")}
             </Text>
             {hasTerms && (
-              <MorphingIcon
-                icon="chevron"
-                active={termPickerVisible}
+              <MorphIcon
+                icon={termPickerVisible ? ChevronUp : ChevronDown}
                 size={17}
                 color={isDark ? "#737373" : "#a3a3a3"}
               />

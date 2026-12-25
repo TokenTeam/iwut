@@ -13,9 +13,10 @@ import {
 } from "react-native";
 import Markdown from "react-native-markdown-renderer";
 import Toast from "react-native-toast-message";
+import { ChevronDown, ChevronUp } from "lucide";
+import { MorphIcon } from "react-native-morphicons";
 
 import { useAppBlurProps } from "@/components/ui/app-blur-target";
-import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import {
@@ -233,9 +234,8 @@ export function UpdateModal() {
                 <Text className="text-sm text-neutral-500 dark:text-neutral-400">
                   {t("update.viewFullChangelog")}
                 </Text>
-                <MorphingIcon
-                  icon="chevron"
-                  active={showChangelog}
+                <MorphIcon
+                  icon={showChangelog ? ChevronUp : ChevronDown}
                   size={16}
                   color={isDark ? "#a3a3a3" : "#737373"}
                 />

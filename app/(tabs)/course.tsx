@@ -18,6 +18,8 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView } from "react-native-screens/experimental";
 import Toast from "react-native-toast-message";
+import { Menu, X } from "lucide";
+import { MorphIcon } from "react-native-morphicons";
 
 import {
   COURSE_HEADER_HEIGHT,
@@ -34,7 +36,6 @@ import { Schedule } from "@/components/layout/schedule";
 import { TabBackground } from "@/components/layout/tab-background";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { CurrentWeekButton } from "@/components/layout/current-week-button";
 import { WeekPickerSheet } from "@/components/layout/week-picker-sheet";
 import { Colors } from "@/constants/theme";
@@ -357,10 +358,9 @@ export default function CourseScreen() {
               setShowDrawer((visible) => !visible);
             }}
           >
-            <MorphingIcon
-              icon="menu"
-              active={isFocused && showDrawer}
-              animate={isFocused}
+            <MorphIcon
+              key={isFocused ? "focused" : "blurred"}
+              icon={isFocused && showDrawer ? X : Menu}
               size={24}
               color={iconColor}
             />

@@ -11,8 +11,9 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
+import { CirclePlus, CircleX } from "lucide";
+import { MorphIcon } from "react-native-morphicons";
 
-import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useT } from "@/lib/i18n";
 import { useUpdateStore } from "@/store/update";
@@ -80,10 +81,9 @@ export function HomeMenu({ isDark }: Readonly<{ isDark: boolean }>) {
         accessibilityRole="button"
         accessibilityState={{ expanded: isOpen }}
       >
-        <MorphingIcon
-          icon="circle-plus"
-          active={isFocused && isOpen}
-          animate={isFocused}
+        <MorphIcon
+          key={isFocused ? "focused" : "blurred"}
+          icon={isFocused && isOpen ? CircleX : CirclePlus}
           size={26}
           color={isDark ? "#e5e5e5" : "#404040"}
         />

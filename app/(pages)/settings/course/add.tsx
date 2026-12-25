@@ -20,10 +20,11 @@ import Animated, {
   LinearTransition,
 } from "react-native-reanimated";
 import Toast from "react-native-toast-message";
+import { ChevronDown, ChevronUp } from "lucide";
+import { MorphIcon } from "react-native-morphicons";
 
 import { CourseShareSheet } from "@/components/share/course-share-sheet";
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
-import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { ScrollLockProvider, useScrollLock } from "@/components/ui/scroll-lock";
 import { WEEKDAY_KEYS as DAY_KEYS } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -787,9 +788,8 @@ function SlotCard({
             {secondarySummary}
           </Text>
         </View>
-        <MorphingIcon
-          icon="chevron"
-          active={expanded}
+        <MorphIcon
+          icon={expanded ? ChevronUp : ChevronDown}
           size={16}
           color={isDark ? "#525252" : "#a3a3a3"}
           style={{ marginLeft: 10 }}
