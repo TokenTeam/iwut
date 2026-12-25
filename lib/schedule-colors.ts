@@ -53,16 +53,31 @@ function parseColor(color: string): RgbaColor | null {
   return null;
 }
 
+const inkShadow = {
+  textShadowColor: "rgba(0,0,0,0.48)",
+  textShadowOffset: { width: 0, height: 0.5 },
+  textShadowRadius: 2,
+};
 export interface CellColors {
+  shadow?: typeof inkShadow;
   background: string;
   nameColor: string;
   roomColor: string;
 }
 
-function mix({ r, g, b }: RgbaColor, opacity: number, base: number): RgbaColor {
+function mix(
+  { r, g, b }: RgbaColor,
+  opacity: number,
+  base: RgbaColor,
+): RgbaColor {
   const a = clampUnit(opacity);
-  const channel = (c: number) => Math.round(base + (c - base) * a);
-  return { r: channel(r), g: channel(g), b: channel(b), a: 1 };
+  const channel = (c: number, bg: number) => Math.round(bg + (c - bg) * a);
+  return {
+    r: channel(r, base.r),
+    g: channel(g, base.g),
+    b: channel(b, base.b),
+    a: 1,
+  };
 }
 
 function linear(channel: number) {
@@ -70,25 +85,63 @@ function linear(channel: number) {
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
+function luminance({ r, g, b }: RgbaColor) {
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+export function courseScrim(opacity: number) {
+  const strength = 1 - 0.75 * clampUnit((opacity - 0.25) / 0.75);
+  return [0.76 * strength, 0.42 * strength, 0] as const;
+}
+export const courseScrimHeight = 150;
+
+export function scheduleLabelGray(
+  dark: boolean,
+  opacity: number,
+  pixel: RgbaColor | undefined,
+  headerFraction: number,
+) {
+  const fallback = dark ? "#d4d4d4" : "#404040";
+  if (opacity <= 0) return fallback;
+  const t = clampUnit(headerFraction);
+  const [start, mid, end] = courseScrim(opacity);
+  const alpha =
+    t < 0.55
+      ? start + ((mid - start) * t) / 0.55
+      : mid + ((end - mid) * (t - 0.55)) / 0.45;
+  const surface = dark
+    ? { r: 21, g: 23, b: 24, a: 1 }
+    : { r: 255, g: 255, b: 255, a: 1 };
+  const sample = pixel ?? { r: 128, g: 128, b: 128, a: 1 };
+  const l = luminance(mix(sample, sample.a * opacity * (1 - alpha), surface));
+  if (l >= 0.55) return "#404040";
+  if (l >= 0.46) return "#242424";
+  if (l > 0.36) return "#080808";
+  if (l > 0.09) return "#fafafa";
+  return "#e5e5e5";
+}
+
 export function courseCellColors(
   color: string,
   dark: boolean,
   opacity: number,
   imageOpacity: number,
+  wallpaper: RgbaColor = { r: 128, g: 128, b: 128, a: 1 },
 ): CellColors {
-  const surface = dark ? 0 : 255;
+  const v = dark ? 0 : 255;
+  const surface = { r: v, g: v, b: v, a: 1 };
   const source = parseColor(color);
   const tint = source && mix(source, source.a, surface);
-  const base = surface + (128 - surface) * clampUnit(imageOpacity);
-  const { r, g, b } = tint
-    ? mix(tint, opacity, base)
-    : { r: base, g: base, b: base };
-  const luminance =
-    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-  const darkInk = luminance > 0.2;
-  const strong = luminance > 0.3 || luminance < 0.1;
+  const base = mix(wallpaper, wallpaper.a * imageOpacity, surface);
+  const composite = tint ? mix(tint, opacity, base) : base;
+  const lightness = luminance(composite);
+  const darkBackdrop = clampUnit((0.25 - luminance(base)) / 0.25);
+  const darkInk =
+    lightness > 0.44 + 0.12 * darkBackdrop * clampUnit((1 - opacity) / 0.2);
+  const strong = (darkInk && lightness > 0.52) || lightness < 0.1;
   const nameColor = darkInk ? (strong ? "#111827" : "#000") : "#fff";
   return {
+    shadow: !darkInk && lightness > 0.18 ? inkShadow : undefined,
     background: tint ? formatRgba(tint) : color,
     nameColor,
     roomColor: strong
@@ -121,3 +174,10 @@ export function gridColors(
     otherWeekTextColor: dark ? "#e2e8f0" : "#334155",
   };
 }
+
+export type ResolveCellColors = (
+  name: string,
+  other: boolean,
+  x: number,
+  y: number,
+) => CellColors | undefined;

@@ -1,3 +1,4 @@
+import { useScheduleLabelColor, useWallpaper } from "@/hooks/use-wallpaper";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
 import {
@@ -10,12 +11,17 @@ import {
 import { Platform, Pressable, Text, View } from "react-native";
 import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { SafeAreaView } from "react-native-screens/experimental";
 import Toast from "react-native-toast-message";
 import { Menu, X } from "lucide";
@@ -176,7 +182,9 @@ export default function CourseScreen() {
   const courses = useCourseStore((store) => store.courses);
   const termStart = useCourseStore((store) => store.termStart);
   const isBound = useUserBindStore((store) => store.isBound);
-  const hasBgImage = useScheduleStore((s) => !!s.backgroundImageUri);
+  const uri = useScheduleStore((s) => s.backgroundImageUri);
+  const opacity = useScheduleStore((s) => s.backgroundImageOpacity);
+  const hasBgImage = !!uri && opacity > 0;
   const currentWeek = getCurrentWeek(termStart);
   const [week, setWeek] = useState<number>(() => currentWeek);
   const [previousCurrentWeek, setPreviousCurrentWeek] = useState(currentWeek);
@@ -197,6 +205,14 @@ export default function CourseScreen() {
   const isDark = scheme === "dark";
   const iconColor = Colors[isDark ? "dark" : "light"].icon;
   const insets = useSafeAreaInsets();
+  const { width } = useSafeAreaFrame();
+  const wallpaper = useWallpaper(uri);
+  const labelColor = useScheduleLabelColor(
+    isDark,
+    wallpaper,
+    showDrawer ? 0 : opacity,
+  );
+  const headerY = insets.top + COURSE_HEADER_HEIGHT / 2;
 
   const importerRef = useRef<GetCourseHandle>(null);
 
@@ -218,19 +234,6 @@ export default function CourseScreen() {
   useEffect(() => {
     fabProgress.value = withTiming(fabOpen ? 1 : 0, { duration: 200 });
   }, [fabOpen, fabProgress]);
-
-  const headerBackdropProgress = useSharedValue(0);
-
-  useEffect(() => {
-    headerBackdropProgress.value = withTiming(showDrawer ? 1 : 0, {
-      duration: showDrawer ? DRAWER_ENTER_MS : DRAWER_EXIT_MS,
-      easing: showDrawer ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
-    });
-  }, [showDrawer, headerBackdropProgress]);
-
-  const headerBackdropStyle = useAnimatedStyle(() => ({
-    opacity: headerBackdropProgress.value,
-  }));
 
   const bachelorFabStyle = useAnimatedStyle(() => ({
     transform: [
@@ -330,20 +333,23 @@ export default function CourseScreen() {
         )
       }
     >
-      {hasBgImage && (
+      {hasBgImage && showDrawer && (
         <Animated.View
+          entering={FadeIn.duration(DRAWER_ENTER_MS).easing(
+            Easing.out(Easing.cubic),
+          )}
+          exiting={FadeOut.duration(DRAWER_EXIT_MS).easing(
+            Easing.in(Easing.cubic),
+          )}
           pointerEvents="none"
-          style={[
-            {
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              height: insets.top + COURSE_HEADER_HEIGHT,
-              backgroundColor: Colors[isDark ? "dark" : "light"].background,
-            },
-            headerBackdropStyle,
-          ]}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: insets.top + COURSE_HEADER_HEIGHT,
+            backgroundColor: Colors[isDark ? "dark" : "light"].background,
+          }}
         />
       )}
       <View style={{ flex: 1, paddingTop: insets.top }}>
@@ -362,7 +368,7 @@ export default function CourseScreen() {
               key={isFocused ? "focused" : "blurred"}
               icon={isFocused && showDrawer ? X : Menu}
               size={24}
-              color={iconColor}
+              color={labelColor(36, headerY)}
             />
           </Pressable>
 
@@ -373,7 +379,11 @@ export default function CourseScreen() {
               disabled={week <= 1}
               onPress={() => changeWeek(-1)}
             >
-              <Ionicons name="chevron-back" size={20} color="gray" />
+              <Ionicons
+                name="chevron-back"
+                size={20}
+                color={labelColor(width / 2 - 60, headerY)}
+              />
             </Pressable>
 
             <Pressable
@@ -386,7 +396,10 @@ export default function CourseScreen() {
                 setShowWeekPicker(true);
               }}
             >
-              <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
+              <Text
+                className="text-lg font-semibold"
+                style={{ color: labelColor(width / 2, headerY) }}
+              >
                 {t("common.weekN", { n: week })}
               </Text>
             </Pressable>
@@ -397,7 +410,11 @@ export default function CourseScreen() {
               disabled={week >= MAX_WEEK}
               onPress={() => changeWeek(1)}
             >
-              <Ionicons name="chevron-forward" size={20} color="gray" />
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={labelColor(width / 2 + 60, headerY)}
+              />
             </Pressable>
           </View>
 

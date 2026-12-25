@@ -10,6 +10,7 @@ import { zustandStorage } from "@/lib/storage";
 export interface ScheduleVisualSettings {
   backgroundImageOpacity: number;
   backgroundImageBlurRadius: number;
+  courseCellBlurRadius: number;
   courseCellOpacity: number;
   otherWeekCellOpacity: number;
   locatorCellOpacity: number;
@@ -18,9 +19,10 @@ export interface ScheduleVisualSettings {
 export const DEFAULT_SCHEDULE_VISUAL: ScheduleVisualSettings = {
   backgroundImageOpacity: 0.25,
   backgroundImageBlurRadius: 0,
-  courseCellOpacity: 0.92,
+  courseCellBlurRadius: 1,
+  courseCellOpacity: 0.7,
   otherWeekCellOpacity: 0.14,
-  locatorCellOpacity: 0.55,
+  locatorCellOpacity: 0.4,
 };
 
 const SCHEDULE_PERSIST_VERSION = 1;
@@ -35,6 +37,7 @@ interface ScheduleStore {
   backgroundImageUri: string | null;
   backgroundImageOpacity: number;
   backgroundImageBlurRadius: number;
+  courseCellBlurRadius: number;
   courseCellOpacity: number;
   otherWeekCellOpacity: number;
   locatorCellOpacity: number;

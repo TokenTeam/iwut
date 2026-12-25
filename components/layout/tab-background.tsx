@@ -1,3 +1,5 @@
+import { memo } from "react";
+import { courseScrim, courseScrimHeight } from "@/lib/schedule-colors";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, View } from "react-native";
@@ -15,7 +17,7 @@ const styles = StyleSheet.create({
   canvas: { position: "absolute", left: 0, right: 0 },
 });
 
-export function TabBackground({
+export const TabBackground = memo(function TabBackground({
   windowAnchor = "top",
   isCourseTab = false,
 }: {
@@ -43,7 +45,8 @@ export function TabBackground({
     ? backgroundImageBlurRadius
     : DEFAULT_SCHEDULE_VISUAL.backgroundImageBlurRadius;
   if (opacity <= 0) return null;
-  const headerHeight = insets.top + 150;
+  const headerHeight = insets.top + courseScrimHeight;
+  const [start, mid] = isCourseTab ? courseScrim(opacity) : [0.85, 0.35];
   const image = (
     <Image
       source={{ uri: backgroundImageUri }}
@@ -76,8 +79,8 @@ export function TabBackground({
         )}
         <LinearGradient
           colors={[
-            `rgba(${scrimColor},${isCourseTab ? 0.76 : 0.85})`,
-            `rgba(${scrimColor},${isCourseTab ? 0.42 : 0.35})`,
+            `rgba(${scrimColor},${start})`,
+            `rgba(${scrimColor},${mid})`,
             `rgba(${scrimColor},0)`,
           ]}
           locations={[0, 0.55, 1]}
@@ -86,4 +89,4 @@ export function TabBackground({
       </View>
     </View>
   );
-}
+});

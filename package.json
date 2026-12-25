@@ -27,6 +27,7 @@
     "@react-native-masked-view/masked-view": "0.3.2",
     "@sentry/react-native": "~8.28.1",
     "@shopify/flash-list": "2.3.3",
+    "base64-js": "1.5.1",
     "expo": "~59.0.7",
     "expo-app-intents": "~0.6.6",
     "expo-application": "~59.0.0",
@@ -90,6 +91,7 @@
     "react-native-webview": "17.1.0",
     "react-native-worklets": "0.14.1",
     "tailwindcss": "4.3.5",
+    "thumbhash": "0.1.1",
     "zustand": "5.1.0"
   },
   "devDependencies": {

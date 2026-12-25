@@ -19,7 +19,14 @@ import {
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from "react-native";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
+import Animated, {
+  useSharedValue,
+  useEvent,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import PagerView, {
+  type PagerViewOnPageScrollEvent,
   type PagerViewOnPageSelectedEvent,
 } from "react-native-pager-view";
 
@@ -27,17 +34,27 @@ import { CourseShareSheet } from "@/components/share/course-share-sheet";
 import { WEEKDAY_KEYS } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
+import {
+  sampleWallpaper,
+  useWallpaper,
+  useScheduleLabelColor,
+} from "@/hooks/use-wallpaper";
 import { useLatest } from "@/hooks/use-latest";
 import {
   type CellColors,
+  type ResolveCellColors,
   courseCellColors,
   gridColors,
 } from "@/lib/schedule-colors";
 import { buildColorMap, getCourseColor } from "@/lib/course-colors";
 import { MAX_WEEK } from "@/lib/course-weeks";
 import { getTermWeekDayNumbers, getTermWeekMonthLabel } from "@/lib/date";
+import { CourseCellBlur } from "./course-cell-blur";
 import { useT } from "@/lib/i18n";
 import {
+  buildCurrentScheduleCells,
+  buildOtherScheduleCells,
+  getScheduleCellRect,
   buildCurrentWeekCourses,
   buildOtherWeekSchedule,
   buildScheduleLayout,
@@ -174,9 +191,9 @@ function buildWeekDays(
 }
 
 interface WeekPanelProps {
+  renderCellBlur?: (days: ReturnType<typeof buildWeekDays>) => ReactNode;
   week: number;
   courseDays: ReturnType<typeof indexScheduleCourses>;
-  selectedWeekDays?: ReturnType<typeof buildWeekDays>;
   showOtherWeekCourses: boolean;
   termStart?: string;
   today?: number;
@@ -187,9 +204,8 @@ interface WeekPanelProps {
   currentTheme: ScheduleCellTheme;
   otherTheme: ScheduleCellTheme;
   locatorBg: string;
-  isDark: boolean;
-  mutedColor: string;
-  courseColors: ReadonlyMap<string, CellColors>;
+  dayColors: string[];
+  courseColors: ResolveCellColors;
   otherWeekBg: string;
   onCoursePress: (
     course: Course,
@@ -205,9 +221,9 @@ interface WeekPanelProps {
 }
 
 const WeekPanel = React.memo(function WeekPanel({
+  renderCellBlur,
   week,
   courseDays,
-  selectedWeekDays,
   showOtherWeekCourses,
   termStart,
   today,
@@ -218,8 +234,7 @@ const WeekPanel = React.memo(function WeekPanel({
   currentTheme,
   otherTheme,
   locatorBg,
-  isDark,
-  mutedColor,
+  dayColors,
   courseColors,
   otherWeekBg,
   onCoursePress,
@@ -227,9 +242,12 @@ const WeekPanel = React.memo(function WeekPanel({
   onAddSlot,
 }: WeekPanelProps) {
   const weekDays = useMemo(
-    () =>
-      selectedWeekDays ?? buildWeekDays(courseDays, week, showOtherWeekCourses),
-    [courseDays, selectedWeekDays, week, showOtherWeekCourses],
+    () => buildWeekDays(courseDays, week, showOtherWeekCourses),
+    [courseDays, week, showOtherWeekCourses],
+  );
+  const cellBlur = useMemo(
+    () => renderCellBlur?.(weekDays),
+    [renderCellBlur, weekDays],
   );
   const weekDaysRef = useLatest(weekDays);
 
@@ -262,6 +280,7 @@ const WeekPanel = React.memo(function WeekPanel({
 
   return (
     <View style={{ width: pixelLayout.width, height: pixelLayout.height }}>
+      {cellBlur}
       {Array.from({ length: 7 }, (_, dayIdx) => (
         <DayColumn
           key={dayIdx}
@@ -275,8 +294,7 @@ const WeekPanel = React.memo(function WeekPanel({
           currentTheme={currentTheme}
           otherTheme={otherTheme}
           locatorBg={locatorBg}
-          isDark={isDark}
-          mutedColor={mutedColor}
+          labelColor={dayColors[dayIdx]}
           currentCourses={weekDays[dayIdx].current}
           otherCourses={weekDays[dayIdx].visibleOther}
           courseColors={courseColors}
@@ -290,15 +308,37 @@ const WeekPanel = React.memo(function WeekPanel({
   );
 });
 
-function WeekPager({
+const AnimatedPager = Animated.createAnimatedComponent(PagerView);
+
+const BlurPage = React.memo(function BlurPage({
   week,
+  renderBlur,
+}: {
+  week: number;
+  renderBlur: (week: number) => ReactNode;
+}) {
+  return (
+    <View style={{ flex: 1, overflow: "hidden" }}>
+      {week >= 1 && week <= MAX_WEEK ? renderBlur(week) : null}
+    </View>
+  );
+});
+
+function WeekPager({
+  width,
+  renderBlur,
+  week,
+  currentWeek,
   previewingWeek,
   renderPanel,
   onWeekChange,
   onReady,
 }: {
   week: number;
+  currentWeek: number;
   previewingWeek: boolean;
+  width: number;
+  renderBlur?: (week: number) => ReactNode;
   renderPanel: (week: number) => ReactNode;
   onWeekChange?: (week: number) => void;
   onReady?: () => void;
@@ -312,7 +352,23 @@ function WeekPager({
   const draggingRef = useRef(false);
   const reportedReadyRef = useRef(false);
   const isAligned = !previewingWeek && selectedWeek === week;
+  const showPager = selectedWeek !== null;
 
+  const neighborCenter = previewingWeek ? (selectedWeek ?? week) : week;
+  const position = useSharedValue(week);
+  const onScroll = useEvent<PagerViewOnPageScrollEvent>(
+    (event) => {
+      "worklet";
+      position.set(event.position + event.offset + 1);
+    },
+    ["onPageScroll"],
+  );
+  const blurStyle = useAnimatedStyle(() => {
+    const offset = isAligned
+      ? Math.min(1, Math.max(-1, position.value - week))
+      : 0;
+    return { transform: [{ translateX: -offset * width }] };
+  });
   const reportReady = () => {
     if (reportedReadyRef.current) return;
     reportedReadyRef.current = true;
@@ -321,7 +377,7 @@ function WeekPager({
 
   useLayoutEffect(() => {
     draggingRef.current = false;
-    // 滚轮只更新预览层，关闭后再同步原生分页
+    if (!isAligned) position.set(week);
     if (
       !previewingWeek &&
       isFocused &&
@@ -330,7 +386,7 @@ function WeekPager({
     ) {
       pagerRef.current?.setPageWithoutAnimation(week - 1);
     }
-  }, [isFocused, previewingWeek, selectedWeek, week]);
+  }, [isFocused, previewingWeek, selectedWeek, week, position, isAligned]);
 
   const handlePageSelected = (event: PagerViewOnPageSelectedEvent) => {
     const nextWeek = event.nativeEvent.position + 1;
@@ -345,14 +401,36 @@ function WeekPager({
 
   return (
     <>
+      {renderBlur && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: "absolute",
+              left: -width,
+              top: 0,
+              bottom: 0,
+              width: width * 3,
+              flexDirection: "row",
+            },
+            blurStyle,
+          ]}
+        >
+          <BlurPage week={neighborCenter - 1} renderBlur={renderBlur} />
+          <BlurPage week={week} renderBlur={renderBlur} />
+          <BlurPage week={neighborCenter + 1} renderBlur={renderBlur} />
+        </Animated.View>
+      )}
       {initialWeek !== null && (
-        <PagerView
+        <AnimatedPager
+          onPageScroll={renderBlur ? onScroll : undefined}
           ref={pagerRef}
-          style={[styles.fill, { opacity: isAligned ? 1 : 0 }]}
+          style={[styles.fill, { opacity: showPager ? 1 : 0 }]}
           pointerEvents={isAligned ? "auto" : "none"}
           accessibilityElementsHidden={!isAligned}
           importantForAccessibility={isAligned ? "auto" : "no-hide-descendants"}
           initialPage={initialWeek - 1}
+          offscreenPageLimit={1}
           scrollEnabled={isAligned && isFocused && !!onWeekChange}
           overScrollMode="never"
           onPageScrollStateChanged={(event) => {
@@ -364,16 +442,18 @@ function WeekPager({
         >
           {WEEK_DATA.map((panelWeek) => (
             <View key={panelWeek} style={styles.fill} collapsable={false}>
-              {!previewingWeek &&
-              (panelWeek === week ||
-                (isAligned && Math.abs(panelWeek - week) === 1))
-                ? renderPanel(panelWeek)
+              {panelWeek === currentWeek ||
+              panelWeek === selectedWeek ||
+              ((!previewingWeek || !showPager) && panelWeek === week) ||
+              (selectedWeek !== null &&
+                Math.abs(panelWeek - selectedWeek) === 1)
+                ? renderPanel(panelWeek === selectedWeek ? week : panelWeek)
                 : null}
             </View>
           ))}
-        </PagerView>
+        </AnimatedPager>
       )}
-      {!isAligned && (
+      {!showPager && (
         <View style={styles.fill} onLayout={reportReady}>
           {renderPanel(week)}
         </View>
@@ -415,6 +495,9 @@ export function Schedule({
   const didInitialScroll = useRef(false);
   const weekendFrameRef = useRef<number | null>(null);
   const weekendContentWidthRef = useRef(0);
+  const windowSize = useSafeAreaFrame();
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  const [scrollLeft, setScrollLeft] = useState(0);
   const [pagerSize, setPagerSize] = useState({ width: 0, height: 0 });
   const selectedWeekRef = useLatest(week);
   const onReadyRef = useLatest(onReady);
@@ -467,14 +550,6 @@ export function Schedule({
   );
   const courseDays = useMemo(() => indexScheduleCourses(courses), [courses]);
   const hasPagerSize = pagerSize.width > 0 && pagerSize.height > 0;
-  const selectedWeekDays = useMemo(
-    () =>
-      hasPagerSize
-        ? buildWeekDays(courseDays, week, showOtherWeekCourses)
-        : undefined,
-    [courseDays, hasPagerSize, week, showOtherWeekCourses],
-  );
-
   const isInCurrentWeek = useCallback(
     (c: Course) => c.weekStart <= week && c.weekEnd >= week,
     [week],
@@ -551,13 +626,17 @@ export function Schedule({
         if (scrollViewRef.current !== scrollView) return;
         didInitialScroll.current = true;
         if (week === currentWeek && today && today > 5) {
+          setScrollLeft(
+            Math.max(0, weekendContentWidthRef.current - availableWidth),
+          );
           scrollView.scrollToEnd({ animated: false });
         } else {
+          setScrollLeft(0);
           scrollView.scrollTo({ x: 0, animated: false });
         }
       });
     },
-    [week, currentWeek, today, colWidth, onReadyRef],
+    [week, currentWeek, today, colWidth, onReadyRef, availableWidth],
   );
 
   useLayoutEffect(() => {
@@ -571,9 +650,13 @@ export function Schedule({
     };
   }, [scrollWeekend, handleScrollContentSizeChange]);
 
+  const pagerContainer = useRef<React.ComponentRef<typeof View>>(null);
   const handlePagerLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     if (width <= 0 || height <= 0) return;
+    pagerContainer.current?.measureInWindow((x, y) =>
+      setOrigin((prev) => (prev.x === x && prev.y === y ? prev : { x, y })),
+    );
     setPagerSize((previous) =>
       previous.width === width && previous.height === height
         ? previous
@@ -688,7 +771,44 @@ export function Schedule({
     ],
   );
 
-  const courseColors = useMemo(() => {
+  const wallpaper = useWallpaper(backgroundImageUri);
+  const labelColor = useScheduleLabelColor(isDark, wallpaper, imageOpacity);
+  const headerY = origin.y + headerHeight / 2;
+  const sidebarX = origin.x - SIDEBAR_WIDTH / 2;
+  const monthColor = labelColor(sidebarX, headerY);
+  const dayColors = useMemo(
+    () =>
+      pixelLayout.dayLeft.map((left) =>
+        labelColor(
+          origin.x +
+            left +
+            pixelLayout.columnWidth / 2 -
+            (scrollWeekend ? scrollLeft : 0),
+          headerY,
+        ),
+      ),
+    [pixelLayout, labelColor, origin.x, headerY, scrollWeekend, scrollLeft],
+  );
+  const courseColors = useMemo<ResolveCellColors>(() => {
+    if (imageOpacity > 0) {
+      return (name, other, x, y) => {
+        if (other && imageOpacity < 0.4) return undefined;
+        return courseCellColors(
+          other ? otherWeekBg : colorOf(name),
+          isDark,
+          other ? otherWeekCellOpacity : courseCellOpacity,
+          imageOpacity,
+          wallpaper &&
+            sampleWallpaper(
+              wallpaper,
+              windowSize.width,
+              windowSize.height,
+              origin.x + x - (scrollWeekend ? scrollLeft : 0),
+              origin.y + y,
+            ),
+        );
+      };
+    }
     const backgrounds = new Map<string, CellColors>();
     for (const course of courses) {
       if (backgrounds.has(course.name)) continue;
@@ -698,15 +818,94 @@ export function Schedule({
         courseCellColors(courseColor, isDark, courseCellOpacity, imageOpacity),
       );
     }
-    return backgrounds;
-  }, [courses, colorOf, isDark, courseCellOpacity, imageOpacity]);
+    return (name, other) => (other ? undefined : backgrounds.get(name));
+  }, [
+    courses,
+    colorOf,
+    isDark,
+    courseCellOpacity,
+    imageOpacity,
+    wallpaper,
+    otherWeekBg,
+    otherWeekCellOpacity,
+    windowSize.width,
+    windowSize.height,
+    origin,
+    scrollWeekend,
+    scrollLeft,
+  ]);
 
+  const cellRadius = useScheduleStore((s) => s.courseCellBlurRadius);
+  const backgroundBlur = useScheduleStore((s) => s.backgroundImageBlurRadius);
+  const renderCellBlur = useCallback(
+    (days: ReturnType<typeof buildWeekDays>) => {
+      if (!cellRadius || !imageOpacity || !backgroundImageUri) return null;
+      const rects = days.flatMap((day, i) => {
+        const position = (cell: CourseSectionRange, other: boolean) => {
+          const rect = getScheduleCellRect(cell, pixelLayout);
+          return {
+            ...rect,
+            left: pixelLayout.dayLeft[i] + rect.left,
+            top: pixelLayout.headerHeight + rect.top,
+            other,
+          };
+        };
+        return [
+          ...buildCurrentScheduleCells(day.current, layout).map((cell) =>
+            position(cell, false),
+          ),
+          ...buildOtherScheduleCells(day.visibleOther, layout).map((cell) =>
+            position(cell, true),
+          ),
+        ];
+      });
+      return (
+        <CourseCellBlur
+          rects={rects}
+          uri={backgroundImageUri}
+          backgroundOpacity={imageOpacity}
+          backgroundBlur={backgroundBlur}
+          radius={cellRadius}
+          currentOpacity={courseCellOpacity}
+          otherOpacity={otherWeekCellOpacity}
+          width={windowSize.width}
+          height={windowSize.height}
+          left={(scrollWeekend ? scrollLeft : 0) - origin.x}
+          top={-origin.y}
+          dark={isDark}
+        />
+      );
+    },
+    [
+      cellRadius,
+      imageOpacity,
+      backgroundImageUri,
+      pixelLayout,
+      layout,
+      backgroundBlur,
+      courseCellOpacity,
+      otherWeekCellOpacity,
+      windowSize.width,
+      windowSize.height,
+      scrollWeekend,
+      scrollLeft,
+      origin,
+      isDark,
+    ],
+  );
+  const renderBlur = useCallback(
+    (panelWeek: number) =>
+      renderCellBlur(
+        buildWeekDays(courseDays, panelWeek, showOtherWeekCourses),
+      ),
+    [courseDays, showOtherWeekCourses, renderCellBlur],
+  );
   const renderPanel = useCallback(
     (panelWeek: number) => (
       <WeekPanel
+        renderCellBlur={scrollWeekend ? renderCellBlur : undefined}
         week={panelWeek}
         courseDays={courseDays}
-        selectedWeekDays={panelWeek === week ? selectedWeekDays : undefined}
         showOtherWeekCourses={showOtherWeekCourses}
         termStart={termStart}
         today={panelWeek === currentWeek ? today : undefined}
@@ -717,8 +916,7 @@ export function Schedule({
         currentTheme={currentTheme}
         otherTheme={otherTheme}
         locatorBg={locatorBg}
-        isDark={isDark}
-        mutedColor={mutedColor}
+        dayColors={dayColors}
         courseColors={courseColors}
         otherWeekBg={otherWeekBg}
         onCoursePress={handleCoursePress}
@@ -728,9 +926,9 @@ export function Schedule({
     ),
     [
       courseDays,
-      selectedWeekDays,
+      renderCellBlur,
+      scrollWeekend,
       showOtherWeekCourses,
-      week,
       termStart,
       currentWeek,
       today,
@@ -741,8 +939,7 @@ export function Schedule({
       currentTheme,
       otherTheme,
       locatorBg,
-      isDark,
-      mutedColor,
+      dayColors,
       courseColors,
       otherWeekBg,
       handleCoursePress,
@@ -770,7 +967,7 @@ export function Schedule({
                     fontWeight: "600",
                     fontVariant: ["tabular-nums"],
                     textAlign: "center",
-                    color: mutedColor,
+                    color: monthColor,
                   }}
                 >
                   {monthLabel.split("\n")[0]}
@@ -781,7 +978,7 @@ export function Schedule({
                       fontSize: 8,
                       lineHeight: 10,
                       textAlign: "center",
-                      color: mutedColor,
+                      color: monthColor,
                     }}
                   >
                     {monthLabelSuffix}
@@ -811,7 +1008,13 @@ export function Schedule({
                   <Text
                     style={{
                       fontSize: 11,
-                      color: mutedColor,
+                      color: labelColor(
+                        sidebarX,
+                        origin.y +
+                          headerHeight +
+                          (pixelLayout.gridHeight * (topVal + heightVal / 2)) /
+                            100,
+                      ),
                       textAlign: "center",
                       lineHeight: 16,
                     }}
@@ -826,6 +1029,7 @@ export function Schedule({
 
         <View
           style={{ flex: 1, minHeight: 0, overflow: "hidden" }}
+          ref={pagerContainer}
           onLayout={handlePagerLayout}
         >
           {!hasPagerSize ? null : scrollWeekend ? (
@@ -843,13 +1047,22 @@ export function Schedule({
               bounces={false}
               overScrollMode="never"
               onContentSizeChange={handleScrollContentSizeChange}
+              onScrollEndDrag={(e) =>
+                setScrollLeft(e.nativeEvent.contentOffset.x)
+              }
+              onMomentumScrollEnd={(e) =>
+                setScrollLeft(e.nativeEvent.contentOffset.x)
+              }
             >
               {renderPanel(week)}
             </ScrollView>
           ) : (
             <WeekPager
               key={availableWidth}
+              width={availableWidth}
+              renderBlur={cellRadius && imageOpacity ? renderBlur : undefined}
               week={week}
+              currentWeek={currentWeek}
               previewingWeek={previewingWeek}
               renderPanel={renderPanel}
               onWeekChange={onWeekChange}

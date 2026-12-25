@@ -22,6 +22,7 @@ const cellFields = [
   "courseCellOpacity",
   "otherWeekCellOpacity",
   "locatorCellOpacity",
+  "courseCellBlurRadius",
 ] as const;
 const backgroundFields = [
   "backgroundImageOpacity",
@@ -43,6 +44,7 @@ export default function ScheduleVisualScreen() {
     useShallow((s) => ({
       backgroundImageOpacity: s.backgroundImageOpacity,
       backgroundImageBlurRadius: s.backgroundImageBlurRadius,
+      courseCellBlurRadius: s.courseCellBlurRadius,
       courseCellOpacity: s.courseCellOpacity,
       otherWeekCellOpacity: s.otherWeekCellOpacity,
       locatorCellOpacity: s.locatorCellOpacity,
@@ -53,6 +55,7 @@ export default function ScheduleVisualScreen() {
     (field) => settings[field] !== DEFAULT_SCHEDULE_VISUAL[field],
   );
   const labels = {
+    courseCellBlurRadius: t("scheduleVisual.cellBlur"),
     courseCellOpacity: t("scheduleVisual.courseCellOpacity"),
     otherWeekCellOpacity: t("scheduleVisual.otherWeekCellOpacity"),
     locatorCellOpacity: t("scheduleVisual.locatorCellOpacity"),
@@ -61,6 +64,7 @@ export default function ScheduleVisualScreen() {
   };
 
   const icons = {
+    courseCellBlurRadius: ["blur-on", "#8B5CF6"],
     courseCellOpacity: ["dashboard", "#34C759"],
     otherWeekCellOpacity: ["event-busy", "#64748B"],
     locatorCellOpacity: ["my-location", "#FF9500"],
@@ -72,8 +76,8 @@ export default function ScheduleVisualScreen() {
     const unlock = () =>
       setActiveSlider((active) => (active === field ? null : active));
     const [icon, iconBg] = icons[field];
-    const blur = field === "backgroundImageBlurRadius";
-    const max = blur ? 30 : 100;
+    const blur = field.endsWith("BlurRadius");
+    const max = field === "courseCellBlurRadius" ? 20 : blur ? 30 : 100;
     const factor = blur ? 1 : 100;
     const number = Math.round(values[field] * factor);
     const display = blur

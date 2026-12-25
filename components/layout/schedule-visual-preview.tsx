@@ -3,13 +3,27 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { CourseCellBlur } from "./course-cell-blur";
 import { CourseCellFill } from "./course-cell-fill";
+import { sampleWallpaper, useWallpaper } from "@/hooks/use-wallpaper";
 import { useT } from "@/lib/i18n";
-import { courseCellColors, gridColors } from "@/lib/schedule-colors";
+import {
+  courseCellColors,
+  gridColors,
+  scheduleLabelGray,
+} from "@/lib/schedule-colors";
 import {
   type ScheduleVisualSettings,
   useScheduleStore,
 } from "@/store/schedule";
+
+const padding = 12;
+const gap = 6;
+const dayHeight = 20;
+const slotHeight = 52;
+const slotTop = (row: number) =>
+  padding + dayHeight + gap + row * (slotHeight + gap);
+const rowCenter = (row: number) => slotTop(row) + slotHeight / 2;
 
 export function ScheduleVisualPreview({
   values,
@@ -22,6 +36,8 @@ export function ScheduleVisualPreview({
   const [dark, setDark] = useState(initialDark);
 
   const uri = useScheduleStore((s) => s.backgroundImageUri);
+  const wallpaper = useWallpaper(uri);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const palette = useScheduleStore((s) => s.colorPalette.colors);
   const imageOpacity = uri ? values.backgroundImageOpacity : 0;
   const { locatorBg, otherWeekBg, otherWeekBorderColor, otherWeekTextColor } =
@@ -32,6 +48,16 @@ export function ScheduleVisualPreview({
       values.otherWeekCellOpacity,
     );
 
+  const [sidebarWidth, setSidebarWidth] = useState(30);
+  const pitch = (size.width - sidebarWidth - 2 * padding) / 4;
+  const columnCenter = (index: number) =>
+    padding + sidebarWidth + gap + (index + 0.5) * pitch - gap / 2;
+  const sampleAt = (x: number, y: number) =>
+    wallpaper && size.width
+      ? sampleWallpaper(wallpaper, size.width, size.height, x, y)
+      : undefined;
+  const labelAt = (x: number, y: number) =>
+    scheduleLabelGray(dark, imageOpacity, sampleAt(x, y), 1);
   const columns = [
     {
       day: t("schedule.weekday.mon"),
@@ -110,8 +136,13 @@ export function ScheduleVisualPreview({
         </View>
       </View>
       <View
-        className="overflow-hidden p-3"
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setSize({ width, height });
+        }}
+        className="overflow-hidden"
         style={{
+          padding,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: dark ? "#404040" : "#e5e5e5",
           backgroundColor: dark ? "#000" : "#fff",
@@ -128,14 +159,38 @@ export function ScheduleVisualPreview({
             ]}
           />
         )}
-        <View className="flex-row gap-1.5">
-          <View className="gap-1.5">
+        <CourseCellBlur
+          preview
+          dark={dark}
+          uri={uri}
+          backgroundOpacity={imageOpacity}
+          backgroundBlur={values.backgroundImageBlurRadius}
+          radius={values.courseCellBlurRadius}
+          currentOpacity={values.courseCellOpacity}
+          otherOpacity={values.otherWeekCellOpacity}
+          width={size.width}
+          height={size.height}
+          rects={columns.map(({ row, other }, i) => ({
+            left: columnCenter(i) - (pitch - gap) / 2,
+            top: slotTop(row),
+            width: Math.max(0, pitch - gap),
+            height: slotHeight,
+            other,
+          }))}
+        />
+        <View className="flex-row" style={{ gap }}>
+          <View
+            onLayout={(e) => setSidebarWidth(e.nativeEvent.layout.width)}
+            style={{ gap }}
+          >
             <View style={styles.day} />
-            {["1–2", "3–4"].map((label) => (
+            {["1–2", "3–4"].map((label, i) => (
               <View key={label} style={styles.slot}>
                 <Text
                   className="text-xs"
-                  style={{ color: dark ? "#a3a3a3" : "#737373" }}
+                  style={{
+                    color: labelAt(padding + sidebarWidth / 2, rowCenter(i)),
+                  }}
                 >
                   {label}
                 </Text>
@@ -143,9 +198,17 @@ export function ScheduleVisualPreview({
             ))}
           </View>
           {columns.map(({ day, name, room, row, other }, index) => (
-            <View key={day} className="flex-1 gap-1.5">
+            <View key={day} className="flex-1" style={{ gap }}>
               <Text
-                style={[styles.day, { color: dark ? "#d4d4d4" : "#525252" }]}
+                style={[
+                  styles.day,
+                  {
+                    color: labelAt(
+                      columnCenter(index),
+                      padding + dayHeight / 2,
+                    ),
+                  },
+                ]}
                 className="text-center text-xs font-medium"
               >
                 {day}
@@ -159,11 +222,16 @@ export function ScheduleVisualPreview({
                     />
                   );
                 const color = palette[index % palette.length] ?? "#3b82f6";
+                const sample = sampleAt(columnCenter(index), rowCenter(row));
+                const muted = other && imageOpacity < 0.4;
                 const colors = courseCellColors(
-                  color,
+                  other ? otherWeekBg : color,
                   dark,
-                  values.courseCellOpacity,
+                  other
+                    ? values.otherWeekCellOpacity
+                    : values.courseCellOpacity,
                   imageOpacity,
+                  sample,
                 );
                 return (
                   <View
@@ -188,7 +256,8 @@ export function ScheduleVisualPreview({
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       style={{
-                        color: other ? otherWeekTextColor : colors.nameColor,
+                        ...(!muted && colors.shadow),
+                        color: muted ? otherWeekTextColor : colors.nameColor,
                       }}
                       className="text-center text-xs font-semibold"
                     >
@@ -198,7 +267,8 @@ export function ScheduleVisualPreview({
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       style={{
-                        color: other ? otherWeekTextColor : colors.roomColor,
+                        ...(!muted && colors.shadow),
+                        color: muted ? otherWeekTextColor : colors.roomColor,
                       }}
                       className="mt-0.5 text-center text-[10px]"
                     >
@@ -216,9 +286,9 @@ export function ScheduleVisualPreview({
 }
 
 const styles = StyleSheet.create({
-  day: { height: 20 },
+  day: { height: dayHeight },
   slot: {
-    height: 52,
+    height: slotHeight,
     borderRadius: 6,
     overflow: "hidden",
     justifyContent: "center",

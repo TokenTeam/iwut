@@ -1,4 +1,4 @@
-import type { CellColors } from "@/lib/schedule-colors";
+import type { CellColors, ResolveCellColors } from "@/lib/schedule-colors";
 import { memo, useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -91,6 +91,7 @@ const CourseCell = memo(function CourseCell({
           style={{
             fontSize: theme.nameFontSize,
             fontWeight: "bold",
+            ...colors?.shadow,
             color: colors?.nameColor ?? theme.nameColor,
             lineHeight: theme.nameFontSize + 4,
           }}
@@ -101,6 +102,7 @@ const CourseCell = memo(function CourseCell({
           <Text
             style={{
               fontSize: theme.roomFontSize,
+              ...colors?.shadow,
               color: colors?.roomColor ?? theme.roomColor,
             }}
           >
@@ -111,6 +113,7 @@ const CourseCell = memo(function CourseCell({
       <Text
         style={{
           fontSize: theme.roomFontSize,
+          ...colors?.shadow,
           color: colors?.roomColor ?? theme.roomColor,
           flexShrink: 0,
           marginTop: 2,
@@ -153,8 +156,7 @@ export const DayColumn = memo(function DayColumn({
   currentTheme,
   otherTheme,
   locatorBg,
-  isDark,
-  mutedColor,
+  labelColor,
   currentCourses,
   otherCourses,
   courseColors,
@@ -173,11 +175,10 @@ export const DayColumn = memo(function DayColumn({
   currentTheme: ScheduleCellTheme;
   otherTheme: ScheduleCellTheme;
   locatorBg: string;
-  isDark: boolean;
-  mutedColor: string;
+  labelColor: string;
   currentCourses: Course[];
   otherCourses: Course[];
-  courseColors: ReadonlyMap<string, CellColors>;
+  courseColors: ResolveCellColors;
   otherWeekBg: string;
   onCoursePress: (
     course: Course,
@@ -228,7 +229,12 @@ export const DayColumn = memo(function DayColumn({
         isOther={isOther}
         rect={cell.rect}
         bg={isOther ? otherWeekBg : "transparent"}
-        colors={isOther ? undefined : courseColors.get(cell.course.name)}
+        colors={courseColors(
+          cell.course.name,
+          isOther,
+          pixelLayout.dayLeft[dayIdx] + cell.rect.left + cell.rect.width / 2,
+          pixelLayout.headerHeight + cell.rect.top + cell.rect.height / 2,
+        )}
         theme={isOther ? otherTheme : currentTheme}
         stackCount={cell.count}
         sectionRange={cell.range}
@@ -274,7 +280,7 @@ export const DayColumn = memo(function DayColumn({
                 textAlign: "center",
                 fontSize: 12,
                 fontWeight: isToday ? "800" : "600",
-                color: isToday ? "#fff" : isDark ? "#d4d4d4" : "#525252",
+                color: isToday ? "#fff" : labelColor,
               }}
             >
               {dayLabel}
@@ -287,7 +293,7 @@ export const DayColumn = memo(function DayColumn({
                 fontSize: 11,
                 fontWeight: isToday ? "700" : "500",
                 fontVariant: ["tabular-nums"],
-                color: isToday ? "#fff" : mutedColor,
+                color: isToday ? "#fff" : labelColor,
               }}
             >
               {dayNumber}
@@ -301,7 +307,7 @@ export const DayColumn = memo(function DayColumn({
               textAlign: "center",
               fontSize: 12,
               fontWeight: isToday ? "800" : "600",
-              color: isToday ? "#3b82f6" : isDark ? "#d4d4d4" : "#525252",
+              color: isToday ? "#3b82f6" : labelColor,
             }}
           >
             {dayLabel}
