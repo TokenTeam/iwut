@@ -19,6 +19,7 @@ function buildAgentScript(username: string, password: string) {
   const u = JSON.stringify(username);
   const p = JSON.stringify(password);
   return `(function(){
+  if (!location.href.startsWith(${JSON.stringify(LOGIN_URL_PREFIX)})) return;
   if (window.__zhlgdAuto) { window.__zhlgdAuto.kick(); return; }
   var USER=${u}, PASS=${p};
   var passwordFilled=false;
@@ -174,11 +175,15 @@ export function useZhlgdAutoLogin(
     };
   }, [injectAutoLogin, onCredentialsUnavailable]);
 
+  const resetLoginPage = useCallback(() => {
+    currentLoginUrl.current = "";
+  }, []);
+
   const onLoadEnd = useCallback(
     (e: { nativeEvent: { url: string } }) => {
       const url = e.nativeEvent.url;
       if (!url.startsWith(LOGIN_URL_PREFIX)) {
-        currentLoginUrl.current = "";
+        resetLoginPage();
         setSms((s) => (s.visible ? INITIAL_SMS : s));
         setCode("");
         // 单页跳转会保留脚本上下文，离开登录页后停止轮询
@@ -191,7 +196,7 @@ export function useZhlgdAutoLogin(
       currentLoginUrl.current = url;
       injectAutoLogin();
     },
-    [injectAutoLogin, webviewRef],
+    [injectAutoLogin, resetLoginPage, webviewRef],
   );
 
   const onMessage = useCallback(
@@ -273,5 +278,13 @@ export function useZhlgdAutoLogin(
     />
   );
 
-  return { onLoadEnd, onMessage, sms, submitSms, cancelSms, smsNode };
+  return {
+    onLoadEnd,
+    onMessage,
+    resetLoginPage,
+    sms,
+    submitSms,
+    cancelSms,
+    smsNode,
+  };
 }
