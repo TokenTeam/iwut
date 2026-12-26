@@ -20,9 +20,11 @@ const styles = StyleSheet.create({
 export const TabBackground = memo(function TabBackground({
   windowAnchor = "top",
   isCourseTab = false,
+  groupedFallback = false,
 }: {
   windowAnchor?: "top" | "bottom";
   isCourseTab?: boolean;
+  groupedFallback?: boolean;
 }) {
   const backgroundImageUri = useScheduleStore((s) => s.backgroundImageUri);
   const backgroundImageOpacity = useScheduleStore(
@@ -35,16 +37,23 @@ export const TabBackground = memo(function TabBackground({
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useSafeAreaFrame();
 
-  if (!backgroundImageUri) return null;
-
-  const scrimColor = isDark ? "21,23,24" : "255,255,255";
   const opacity = isCourseTab
     ? backgroundImageOpacity
     : DEFAULT_SCHEDULE_VISUAL.backgroundImageOpacity;
+  if (!backgroundImageUri || opacity <= 0) {
+    return groupedFallback && !isDark ? (
+      <View
+        pointerEvents="none"
+        className="bg-neutral-100"
+        style={StyleSheet.absoluteFill}
+      />
+    ) : null;
+  }
+
+  const scrimColor = isDark ? "21,23,24" : "255,255,255";
   const blurRadius = isCourseTab
     ? backgroundImageBlurRadius
     : DEFAULT_SCHEDULE_VISUAL.backgroundImageBlurRadius;
-  if (opacity <= 0) return null;
   const headerHeight = insets.top + courseScrimHeight;
   const [start, mid] = isCourseTab ? courseScrim(opacity) : [0.85, 0.35];
   const image = (

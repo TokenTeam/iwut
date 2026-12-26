@@ -542,7 +542,9 @@ function ExamResults({
     : t("exam.notImported");
 
   return (
-    <StackScreenContent background={<TabBackground windowAnchor="bottom" />}>
+    <StackScreenContent
+      background={<TabBackground windowAnchor="bottom" groupedFallback />}
+    >
       <Stack.Screen options={{ title: t("exam.title") }} />
 
       <View className="px-4 pt-4" style={{ flexShrink: 0 }}>

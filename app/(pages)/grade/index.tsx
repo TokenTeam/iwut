@@ -386,7 +386,7 @@ function GradeResults({ studentId }: { studentId: string }) {
   return (
     <View className="flex-1">
       <Stack.Screen options={{ title: t("grade.title") }} />
-      <TabBackground windowAnchor="bottom" />
+      <TabBackground windowAnchor="bottom" groupedFallback />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
