@@ -8,6 +8,7 @@ import {
 import { zustandStorage } from "@/lib/storage";
 
 export interface ScheduleVisualSettings {
+  enhanceVisibility: boolean;
   backgroundImageOpacity: number;
   backgroundImageBlurRadius: number;
   courseCellBlurRadius: number;
@@ -17,17 +18,18 @@ export interface ScheduleVisualSettings {
 }
 
 export const DEFAULT_SCHEDULE_VISUAL: ScheduleVisualSettings = {
+  enhanceVisibility: false,
   backgroundImageOpacity: 0.25,
   backgroundImageBlurRadius: 0,
   courseCellBlurRadius: 1,
-  courseCellOpacity: 0.7,
+  courseCellOpacity: 0.8,
   otherWeekCellOpacity: 0.14,
   locatorCellOpacity: 0.4,
 };
 
 const SCHEDULE_PERSIST_VERSION = 1;
 
-interface ScheduleStore {
+interface ScheduleStore extends ScheduleVisualSettings {
   scrollWeekend: boolean;
   showMiddaySections: boolean;
   showOtherWeekCourses: boolean;
@@ -35,12 +37,6 @@ interface ScheduleStore {
   customPalettes: ColorPalette[];
   courseColorOverrides: Record<string, string>;
   backgroundImageUri: string | null;
-  backgroundImageOpacity: number;
-  backgroundImageBlurRadius: number;
-  courseCellBlurRadius: number;
-  courseCellOpacity: number;
-  otherWeekCellOpacity: number;
-  locatorCellOpacity: number;
   setScrollWeekend: (value: boolean) => void;
   setShowMiddaySections: (value: boolean) => void;
   setShowOtherWeekCourses: (value: boolean) => void;

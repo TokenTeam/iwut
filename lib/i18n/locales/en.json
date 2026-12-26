@@ -429,6 +429,7 @@
     "title": "Schedule appearance",
     "backgroundGroup": "Background image",
     "cellsGroup": "Schedule cells",
+    "enhanceVisibility": "Enhance visibility",
     "cellBlur": "Course cell blur radius",
     "bgOpacity": "Opacity",
     "bgBlur": "Blur radius",

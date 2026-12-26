@@ -126,12 +126,21 @@ export function courseCellColors(
   dark: boolean,
   opacity: number,
   imageOpacity: number,
+  enhanceVisibility: boolean,
   wallpaper: RgbaColor = { r: 128, g: 128, b: 128, a: 1 },
 ): CellColors {
   const v = dark ? 0 : 255;
   const surface = { r: v, g: v, b: v, a: 1 };
   const source = parseColor(color);
   const tint = source && mix(source, source.a, surface);
+  const background = tint ? formatRgba(tint) : color;
+  if (!enhanceVisibility) {
+    return {
+      background,
+      nameColor: "#fff",
+      roomColor: "rgba(255,255,255,0.85)",
+    };
+  }
   const base = mix(wallpaper, wallpaper.a * imageOpacity, surface);
   const composite = tint ? mix(tint, opacity, base) : base;
   const lightness = luminance(composite);
@@ -142,7 +151,7 @@ export function courseCellColors(
   const nameColor = darkInk ? (strong ? "#111827" : "#000") : "#fff";
   return {
     shadow: !darkInk && lightness > 0.18 ? inkShadow : undefined,
-    background: tint ? formatRgba(tint) : color,
+    background,
     nameColor,
     roomColor: strong
       ? darkInk
@@ -157,6 +166,7 @@ export function gridColors(
   imageOpacity: number,
   locatorOpacity: number,
   otherOpacity: number,
+  enhanceVisibility: boolean,
 ) {
   const image = clampUnit(imageOpacity);
   const locator = dark ? { r: 203, g: 213, b: 225 } : { r: 71, g: 85, b: 105 };
@@ -171,7 +181,14 @@ export function gridColors(
       ...locator,
       a: Math.min(0.28, otherOpacity * 1.2),
     }),
-    otherWeekTextColor: dark ? "#e2e8f0" : "#334155",
+    otherWeekTextColor: enhanceVisibility
+      ? dark
+        ? "#e2e8f0"
+        : "#334155"
+      : dark
+        ? "#d4d4d4"
+        : "#737373",
+    adaptiveOtherWeekText: enhanceVisibility && image >= 0.4,
   };
 }
 

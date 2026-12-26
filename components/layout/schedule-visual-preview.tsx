@@ -40,13 +40,19 @@ export function ScheduleVisualPreview({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const palette = useScheduleStore((s) => s.colorPalette.colors);
   const imageOpacity = uri ? values.backgroundImageOpacity : 0;
-  const { locatorBg, otherWeekBg, otherWeekBorderColor, otherWeekTextColor } =
-    gridColors(
-      dark,
-      imageOpacity,
-      values.locatorCellOpacity,
-      values.otherWeekCellOpacity,
-    );
+  const {
+    locatorBg,
+    otherWeekBg,
+    otherWeekBorderColor,
+    otherWeekTextColor,
+    adaptiveOtherWeekText,
+  } = gridColors(
+    dark,
+    imageOpacity,
+    values.locatorCellOpacity,
+    values.otherWeekCellOpacity,
+    values.enhanceVisibility,
+  );
 
   const [sidebarWidth, setSidebarWidth] = useState(30);
   const pitch = (size.width - sidebarWidth - 2 * padding) / 4;
@@ -222,8 +228,7 @@ export function ScheduleVisualPreview({
                     />
                   );
                 const color = palette[index % palette.length] ?? "#3b82f6";
-                const sample = sampleAt(columnCenter(index), rowCenter(row));
-                const muted = other && imageOpacity < 0.4;
+                const muted = other && !adaptiveOtherWeekText;
                 const colors = courseCellColors(
                   other ? otherWeekBg : color,
                   dark,
@@ -231,7 +236,10 @@ export function ScheduleVisualPreview({
                     ? values.otherWeekCellOpacity
                     : values.courseCellOpacity,
                   imageOpacity,
-                  sample,
+                  values.enhanceVisibility,
+                  values.enhanceVisibility
+                    ? sampleAt(columnCenter(index), rowCenter(row))
+                    : undefined,
                 );
                 return (
                   <View

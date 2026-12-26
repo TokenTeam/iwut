@@ -510,6 +510,7 @@ export function Schedule({
   const courseColorOverrides = useScheduleStore((s) => s.courseColorOverrides);
   const backgroundImageUri = useScheduleStore((s) => s.backgroundImageUri);
   const courseCellOpacity = useScheduleStore((s) => s.courseCellOpacity);
+  const enhanceVisibility = useScheduleStore((s) => s.enhanceVisibility);
   const otherWeekCellOpacity = useScheduleStore((s) => s.otherWeekCellOpacity);
   const locatorCellOpacity = useScheduleStore((s) => s.locatorCellOpacity);
   const paletteColors = colorPalette.colors;
@@ -520,8 +521,19 @@ export function Schedule({
   const subtleColor = isDark ? "#525252" : "#a3a3a3";
   const primaryTextColor = isDark ? "#e5e5e5" : "#1c1c1e";
   const otherWeekAccentColor = isDark ? "#525252" : "#9ca3af";
-  const { locatorBg, otherWeekBg, otherWeekBorderColor, otherWeekTextColor } =
-    gridColors(isDark, imageOpacity, locatorCellOpacity, otherWeekCellOpacity);
+  const {
+    locatorBg,
+    otherWeekBg,
+    otherWeekBorderColor,
+    otherWeekTextColor,
+    adaptiveOtherWeekText,
+  } = gridColors(
+    isDark,
+    imageOpacity,
+    locatorCellOpacity,
+    otherWeekCellOpacity,
+    enhanceVisibility,
+  );
 
   const dayLabels = useMemo(
     () => WEEKDAY_KEYS.map((key) => localT(key)),
@@ -790,14 +802,15 @@ export function Schedule({
     [pixelLayout, labelColor, origin.x, headerY, scrollWeekend, scrollLeft],
   );
   const courseColors = useMemo<ResolveCellColors>(() => {
-    if (imageOpacity > 0) {
+    if (enhanceVisibility && imageOpacity > 0) {
       return (name, other, x, y) => {
-        if (other && imageOpacity < 0.4) return undefined;
+        if (other && !adaptiveOtherWeekText) return undefined;
         return courseCellColors(
           other ? otherWeekBg : colorOf(name),
           isDark,
           other ? otherWeekCellOpacity : courseCellOpacity,
           imageOpacity,
+          enhanceVisibility,
           wallpaper &&
             sampleWallpaper(
               wallpaper,
@@ -815,13 +828,21 @@ export function Schedule({
       const courseColor = colorOf(course.name);
       backgrounds.set(
         course.name,
-        courseCellColors(courseColor, isDark, courseCellOpacity, imageOpacity),
+        courseCellColors(
+          courseColor,
+          isDark,
+          courseCellOpacity,
+          imageOpacity,
+          enhanceVisibility,
+        ),
       );
     }
     return (name, other) => (other ? undefined : backgrounds.get(name));
   }, [
     courses,
     colorOf,
+    enhanceVisibility,
+    adaptiveOtherWeekText,
     isDark,
     courseCellOpacity,
     imageOpacity,

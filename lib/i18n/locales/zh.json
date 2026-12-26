@@ -429,6 +429,7 @@
     "title": "课表外观",
     "backgroundGroup": "背景图片",
     "cellsGroup": "课表格子",
+    "enhanceVisibility": "可视性增强",
     "cellBlur": "课程格子模糊半径",
     "bgOpacity": "不透明度",
     "bgBlur": "模糊半径",

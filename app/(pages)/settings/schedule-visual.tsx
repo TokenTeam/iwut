@@ -1,7 +1,13 @@
 import { Slider } from "@react-native-assets/slider";
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import {
+  ScrollView,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useShallow } from "zustand/react/shallow";
 
 import { ScheduleVisualPreview } from "@/components/layout/schedule-visual-preview";
@@ -11,13 +17,8 @@ import { MenuGroup, MenuItem } from "@/components/ui/menu-item";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useT } from "@/lib/i18n";
-import {
-  DEFAULT_SCHEDULE_VISUAL,
-  type ScheduleVisualSettings,
-  useScheduleStore,
-} from "@/store/schedule";
+import { DEFAULT_SCHEDULE_VISUAL, useScheduleStore } from "@/store/schedule";
 
-type Field = keyof ScheduleVisualSettings;
 const cellFields = [
   "courseCellOpacity",
   "otherWeekCellOpacity",
@@ -28,6 +29,7 @@ const backgroundFields = [
   "backgroundImageOpacity",
   "backgroundImageBlurRadius",
 ] as const;
+type Field = (typeof cellFields)[number] | (typeof backgroundFields)[number];
 
 export default function ScheduleVisualScreen() {
   useMarkRouteInteractive();
@@ -42,6 +44,7 @@ export default function ScheduleVisualScreen() {
   );
   const settings = useScheduleStore(
     useShallow((s) => ({
+      enhanceVisibility: s.enhanceVisibility,
       backgroundImageOpacity: s.backgroundImageOpacity,
       backgroundImageBlurRadius: s.backgroundImageBlurRadius,
       courseCellBlurRadius: s.courseCellBlurRadius,
@@ -51,9 +54,9 @@ export default function ScheduleVisualScreen() {
     })),
   );
   const values = draft ? { ...settings, [draft.field]: draft.value } : settings;
-  const canReset = [...cellFields, ...backgroundFields].some(
-    (field) => settings[field] !== DEFAULT_SCHEDULE_VISUAL[field],
-  );
+  const canReset = (
+    ["enhanceVisibility", ...cellFields, ...backgroundFields] as const
+  ).some((field) => settings[field] !== DEFAULT_SCHEDULE_VISUAL[field]);
   const labels = {
     courseCellBlurRadius: t("scheduleVisual.cellBlur"),
     courseCellOpacity: t("scheduleVisual.courseCellOpacity"),
@@ -174,6 +177,21 @@ export default function ScheduleVisualScreen() {
         </View>
         <View className="px-4">
           <MenuGroup title={t("scheduleVisual.cellsGroup")}>
+            <MenuItem
+              icon="visibility"
+              iconBg="#3b82f6"
+              label={t("scheduleVisual.enhanceVisibility")}
+              showArrow={false}
+              right={
+                <Switch
+                  accessibilityLabel={t("scheduleVisual.enhanceVisibility")}
+                  value={settings.enhanceVisibility}
+                  onValueChange={(enhanceVisibility) => {
+                    useScheduleStore.setState({ enhanceVisibility });
+                  }}
+                />
+              }
+            />
             {cellFields.map(renderSlider)}
           </MenuGroup>
           <MenuGroup title={t("scheduleVisual.backgroundGroup")}>
