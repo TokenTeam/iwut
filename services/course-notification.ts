@@ -2,7 +2,6 @@ import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
-import { getExamSource } from "@/lib/exam-account";
 import { getCurrentWeek, getTermClassTimeMs } from "@/lib/date";
 import { t } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
@@ -361,11 +360,7 @@ async function scheduleExamReminders(
 ): Promise<void> {
   const { exams, studentId } = useExamStore.getState();
   const user = useUserBindStore.getState();
-  if (
-    !getExamSource(user) ||
-    user.studentId !== studentId ||
-    exams.length === 0
-  )
+  if (!user.isBound || user.studentId !== studentId || exams.length === 0)
     return;
 
   const items = buildExamReminders(exams, now);

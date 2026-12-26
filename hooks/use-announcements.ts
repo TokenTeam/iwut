@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 
 import { isBachelorAccount } from "@/lib/bachelor-account";
-import { getExamSource } from "@/lib/exam-account";
 import { useT } from "@/lib/i18n";
 import { getReadNotificationExpiry } from "@/lib/notifications";
 import { formatAcademicNotification } from "@/services/academic-notifications";
@@ -25,7 +24,6 @@ export function useActiveAnnouncements(nowMs: number) {
 function useAcademicRecords() {
   const studentId = useUserBindStore((s) => (s.isBound ? s.studentId : ""));
   const bachelor = useUserBindStore(isBachelorAccount);
-  const source = useUserBindStore(getExamSource);
   const academicStudentId = useAcademicNotificationStore((s) => s.studentId);
   const records = useAcademicNotificationStore((s) => s.records);
 
@@ -33,12 +31,8 @@ function useAcademicRecords() {
     if (!studentId || studentId !== academicStudentId) return [];
     return bachelor
       ? records
-      : records.filter(
-          ({ notice }) =>
-            notice.kind === "course" ||
-            (source !== null && notice.kind !== "grade"),
-        );
-  }, [studentId, academicStudentId, bachelor, source, records]);
+      : records.filter(({ notice }) => notice.kind !== "grade");
+  }, [studentId, academicStudentId, bachelor, records]);
 }
 
 export function useNotificationSummary(active: readonly Announcement[]) {

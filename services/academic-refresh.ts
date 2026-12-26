@@ -1,5 +1,4 @@
 import { isBachelorAccount } from "@/lib/bachelor-account";
-import { getExamSource, type ExamSource } from "@/lib/exam-account";
 import { getShanghaiDateIndex } from "@/lib/date";
 import { t } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
@@ -8,7 +7,10 @@ import {
   getNewGradeNotifications,
   type AcademicNotification,
 } from "@/services/academic-notifications";
-import { withBachelorSession } from "@/services/academic-session";
+import {
+  type AcademicSystem,
+  withBachelorSession,
+} from "@/services/academic-session";
 import { getCourseNotifications } from "@/services/course-change-notifications";
 import {
   canApplyAutoRefresh,
@@ -22,10 +24,10 @@ import {
 } from "@/services/course-import/webview-import";
 import {
   EXAM_QUERY_TIMEOUT_MS,
-  isExamRowsMessage,
-  normalizeExamRowsMessage,
-} from "@/services/exam-import";
-import { buildExamScript, getExamPage } from "@/services/exam-webview";
+  normalizeExamImportMessage,
+  buildExamFetchScript,
+  getExamImportPage,
+} from "@/services/exam-import/webview-import";
 import {
   buildGradeFetchScript,
   GRADE_APP_PREFIX,
@@ -58,7 +60,7 @@ export type RefreshTask = {
     }
   | {
       type: "exam";
-      source: ExamSource;
+      source: AcademicSystem;
       snapshot: ReturnType<typeof useExamStore.getState>;
     }
   | { type: "grade"; snapshot: ReturnType<typeof useGradeStore.getState> }
@@ -69,15 +71,9 @@ export interface AcademicRefreshRun {
   tasks: RefreshTask[];
 }
 
-function needsRefresh(
-  owner: string,
-  syncedAt: string,
-  studentId: string,
-  now: number,
-) {
+function needsDailyRefresh(syncedAt: string, now: number) {
   const lastSuccessAt = Date.parse(syncedAt);
   return (
-    owner !== studentId ||
     !Number.isFinite(lastSuccessAt) ||
     getShanghaiDateIndex(lastSuccessAt) !== getShanghaiDateIndex(now)
   );
@@ -120,22 +116,27 @@ export function getAcademicRefreshRun(
     });
   }
 
-  const source = getExamSource(user);
-  if (source) {
-    const exam = useExamStore.getState();
-    if (needsRefresh(exam.studentId, exam.importedAt, user.studentId, now)) {
-      tasks.push({
-        type: "exam",
-        source,
-        ...getExamPage(source),
-        queryTimeoutMs: EXAM_QUERY_TIMEOUT_MS,
-        snapshot: exam,
-      });
-    }
+  const exam = useExamStore.getState();
+  if (
+    exam.importSource &&
+    exam.studentId === user.studentId &&
+    needsDailyRefresh(exam.importedAt, now)
+  ) {
+    tasks.push({
+      type: "exam",
+      source: exam.importSource,
+      ...getExamImportPage(exam.importSource),
+      queryTimeoutMs: EXAM_QUERY_TIMEOUT_MS,
+      snapshot: exam,
+    });
   }
+
   if (isBachelorAccount(user)) {
     const grade = useGradeStore.getState();
-    if (needsRefresh(grade.studentId, grade.syncedAt, user.studentId, now)) {
+    if (
+      grade.studentId !== user.studentId ||
+      needsDailyRefresh(grade.syncedAt, now)
+    ) {
       tasks.push({
         type: "grade",
         loginUrl: GRADE_LOGIN_URL,
@@ -165,7 +166,7 @@ export function buildAcademicRefreshScript(
   }
 
   if (task.type === "exam") {
-    return buildExamScript(task.source, studentId, {
+    return buildExamFetchScript(task.source, studentId, {
       fetchUserFailed: t("exam.fetchUserFailed"),
       importTimeout: t("exam.importTimeout"),
     });
@@ -226,15 +227,11 @@ export function applyAcademicRefreshResult(
     return true;
   }
 
-  const source = getExamSource(user);
   if (task.type === "exam") {
-    if (source !== task.source) return false;
-    const result = isExamRowsMessage(message)
-      ? normalizeExamRowsMessage(message, task.source)
-      : null;
+    const result = normalizeExamImportMessage(task.source, message);
     const store = useExamStore.getState();
     if (!result || store !== task.snapshot) return false;
-    store.setExamData({ ...result, studentId });
+    store.setExamData({ ...result, studentId, importSource: task.source });
     if (
       store.studentId === studentId &&
       store.term &&

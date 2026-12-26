@@ -1,4 +1,9 @@
-import type { BaseImportType } from "./auto-refresh";
+import {
+  type AcademicSystem,
+  MASTER_LOGIN_URL,
+  MASTER_MAIN_PREFIX,
+} from "@/services/academic-session";
+
 import {
   BACHELOR_HOME_PREFIX,
   BACHELOR_LOGIN_URL,
@@ -9,19 +14,17 @@ import {
 import {
   buildMasterFetchScript,
   isMasterRowsMessage,
-  MASTER_LOGIN_URL,
-  MASTER_MAIN_PREFIX,
   normalizeMasterRowsMessage,
 } from "./master-import";
 
-export function getCourseImportPage(type: BaseImportType) {
+export function getCourseImportPage(type: AcademicSystem) {
   return type === "master"
     ? { loginUrl: MASTER_LOGIN_URL, homePrefix: MASTER_MAIN_PREFIX }
     : { loginUrl: BACHELOR_LOGIN_URL, homePrefix: BACHELOR_HOME_PREFIX };
 }
 
 export function buildCourseFetchScript(
-  type: BaseImportType,
+  type: AcademicSystem,
   messages: { fetchUserFailed: string; noTermData: string },
   studentId?: string,
 ) {
@@ -31,7 +34,7 @@ export function buildCourseFetchScript(
 }
 
 export function normalizeCourseImportMessage(
-  type: BaseImportType,
+  type: AcademicSystem,
   message: unknown,
 ) {
   if (type === "master" && isMasterRowsMessage(message)) {

@@ -36,7 +36,7 @@ import {
   WebViewHttpStatusError,
   WebViewLoadError,
 } from "@/lib/webview-error";
-import type { BaseImportType } from "@/services/course-import/auto-refresh";
+import type { AcademicSystem } from "@/services/academic-session";
 import {
   clearCourseImportSession,
   disposeAcademicWebView,
@@ -53,7 +53,7 @@ const log = logger.extend("CourseImport");
 
 function normalizeImportType(
   type: string | string[] | undefined,
-): BaseImportType {
+): AcademicSystem {
   return type === "master" ? "master" : "bachelor";
 }
 

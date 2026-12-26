@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Redirect, Stack } from "expo-router";
+import { Redirect, router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide";
@@ -381,7 +381,7 @@ function GradeResults({ studentId }: { studentId: string }) {
       grades: gradesByTerm.get(term) ?? [],
     }));
   }, [activeTerm, grades, terms]);
-  const syncGrades = useAcademicImport("/browser/grade");
+  const syncGrades = useAcademicImport(() => router.push("/browser/grade"));
 
   return (
     <View className="flex-1">

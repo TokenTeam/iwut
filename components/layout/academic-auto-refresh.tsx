@@ -15,7 +15,6 @@ import {
   useZhlgdAutoLogin,
 } from "@/hooks/use-zhlgd-autologin";
 import { isBachelorAccount } from "@/lib/bachelor-account";
-import { getExamSource } from "@/lib/exam-account";
 import { logger } from "@/lib/logger";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
 import {
@@ -34,6 +33,7 @@ import {
   waitForAcademicSession,
 } from "@/services/course-import/session-cleanup";
 import { useCourseStore } from "@/store/course";
+import { useExamStore } from "@/store/exam";
 import { useSettingsStore } from "@/store/settings";
 import { useStartupStore } from "@/store/startup";
 import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
@@ -71,7 +71,9 @@ export function AcademicAutoRefresh() {
   const profileReady = useUserBindStore(hasSyncedProfile);
   const studentId = useUserBindStore((s) => s.studentId);
   const bachelor = useUserBindStore(isBachelorAccount);
-  const examSource = useUserBindStore(getExamSource);
+  const examSource = useExamStore((s) =>
+    s.studentId === studentId ? s.importSource : null,
+  );
   const origin = useCourseStore((s) => s.importOrigin);
   const termStart = useCourseStore((s) => s.termStart);
   const manualImportActive = useCourseStore((s) => s.manualImportActive);

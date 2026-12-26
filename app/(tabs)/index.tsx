@@ -39,7 +39,6 @@ import {
   usePagerPosition,
 } from "@/hooks/use-pager-position";
 import { useTabViewport } from "@/hooks/use-tab-viewport";
-import { getExamSource } from "@/lib/exam-account";
 import { buildColorMap, getCourseColor } from "@/lib/course-colors";
 import {
   getCurrentDayOfWeek,
@@ -217,7 +216,7 @@ export default function HomeScreen() {
   const courses = useCourseStore((s) => s.courses);
   const termStart = useCourseStore((s) => s.termStart);
   const examStudentId = useUserBindStore((user) =>
-    getExamSource(user) ? user.studentId : "",
+    user.isBound ? user.studentId : "",
   );
   const exams = useExamStore((s) =>
     examStudentId && s.studentId === examStudentId ? s.exams : NO_EXAMS,

@@ -40,6 +40,7 @@ import {
 import { LabImportSheet } from "@/components/layout/lab-import-sheet";
 import { Schedule } from "@/components/layout/schedule";
 import { TabBackground } from "@/components/layout/tab-background";
+import { AcademicImportOptions } from "@/components/layout/academic-import-options";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { CurrentWeekButton } from "@/components/layout/current-week-button";
@@ -552,24 +553,7 @@ export default function CourseScreen() {
           </>
         ) : (
           <>
-            <Pressable
-              className="flex-row items-center px-5 py-3.5 active:bg-neutral-100 dark:active:bg-neutral-700"
-              onPress={() => doImport("bachelor")}
-            >
-              <IconSymbol name="school" size={22} color={iconColor} />
-              <Text className="ml-3 flex-1 text-base text-neutral-800 dark:text-neutral-200">
-                {t("course.bachelor")}
-              </Text>
-            </Pressable>
-            <Pressable
-              className="flex-row items-center px-5 py-3.5 active:bg-neutral-100 dark:active:bg-neutral-700"
-              onPress={() => doImport("master")}
-            >
-              <IconSymbol name="menu-book" size={22} color={iconColor} />
-              <Text className="ml-3 flex-1 text-base text-neutral-800 dark:text-neutral-200">
-                {t("course.master")}
-              </Text>
-            </Pressable>
+            <AcademicImportOptions iconColor={iconColor} onSelect={doImport} />
             <Pressable
               className="flex-row items-center px-5 py-3.5 active:bg-neutral-100 dark:active:bg-neutral-700"
               onPress={() => doImport("lab")}
