@@ -31,7 +31,7 @@ function useAcademicRecords() {
     if (!studentId || studentId !== academicStudentId) return [];
     return bachelor
       ? records
-      : records.filter(({ notice }) => notice.kind === "course");
+      : records.filter(({ notice }) => notice.kind !== "grade");
   }, [studentId, academicStudentId, bachelor, records]);
 }
 

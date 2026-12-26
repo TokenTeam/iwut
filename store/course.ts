@@ -3,9 +3,10 @@ import { persist } from "zustand/middleware";
 
 import { dedupeCourses } from "@/lib/course-dedupe";
 import { zustandStorage } from "@/lib/storage";
+import type { AcademicSystem } from "@/services/academic-session";
 import type { CourseImportOrigin } from "@/services/course-import/auto-refresh";
 
-export type ImportType = "bachelor" | "master" | "lab";
+export type ImportType = AcademicSystem | "lab";
 
 export interface Course {
   name: string;

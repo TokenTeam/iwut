@@ -1,11 +1,10 @@
-import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import { useHaptics } from "@/hooks/use-haptics";
 import { useT } from "@/lib/i18n";
 import { needsProfileSync, useUserBindStore } from "@/store/user-bind";
 
-export function useAcademicImport(path: "/browser/exam" | "/browser/grade") {
+export function useAcademicImport(onImport: () => void) {
   const haptic = useHaptics();
   const t = useT();
   return () => {
@@ -18,6 +17,6 @@ export function useAcademicImport(path: "/browser/exam" | "/browser/grade") {
       });
       return;
     }
-    router.push(path);
+    onImport();
   };
 }

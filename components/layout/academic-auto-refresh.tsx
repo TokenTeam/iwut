@@ -33,6 +33,7 @@ import {
   waitForAcademicSession,
 } from "@/services/course-import/session-cleanup";
 import { useCourseStore } from "@/store/course";
+import { useExamStore } from "@/store/exam";
 import { useSettingsStore } from "@/store/settings";
 import { useStartupStore } from "@/store/startup";
 import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
@@ -70,6 +71,9 @@ export function AcademicAutoRefresh() {
   const profileReady = useUserBindStore(hasSyncedProfile);
   const studentId = useUserBindStore((s) => s.studentId);
   const bachelor = useUserBindStore(isBachelorAccount);
+  const examSource = useExamStore((s) =>
+    s.studentId === studentId ? s.importSource : null,
+  );
   const origin = useCourseStore((s) => s.importOrigin);
   const termStart = useCourseStore((s) => s.termStart);
   const manualImportActive = useCourseStore((s) => s.manualImportActive);
@@ -163,6 +167,7 @@ export function AcademicAutoRefresh() {
   }, [
     allowed,
     bachelor,
+    examSource,
     origin,
     run,
     section,
@@ -195,7 +200,11 @@ export function AcademicAutoRefresh() {
     allowed &&
     run !== null &&
     run.studentId === studentId &&
-    (bachelor || run.tasks.every((task) => task.type === "course"));
+    run.tasks.every(
+      (task) =>
+        task.type === "course" ||
+        (task.type === "exam" ? task.source === examSource : bachelor),
+    );
 
   if (run && !canContinue) {
     setRun(null);

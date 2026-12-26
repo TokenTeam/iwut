@@ -1,5 +1,11 @@
-import { Redirect, router, Stack } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -17,12 +23,12 @@ import type {
 } from "react-native-webview/lib/WebViewTypes";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
+import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { IS_DEV } from "@/constants/is-dev";
 import { useAcademicManualSession } from "@/hooks/use-academic-manual-session";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useZhlgdAutoLogin } from "@/hooks/use-zhlgd-autologin";
-import { isBachelorAccount } from "@/lib/bachelor-account";
 import { t as translate, useT } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/report";
@@ -33,18 +39,17 @@ import {
 } from "@/lib/webview-error";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
 import {
+  type AcademicSystem,
   ACADEMIC_LOGIN_TIMEOUT_MS,
-  withBachelorSession,
 } from "@/services/academic-session";
 import { disposeAcademicWebView } from "@/services/course-import/session-cleanup";
+import type { ExamImportResult } from "@/services/exam-import/parser";
 import {
-  buildExamFetchScript,
-  EXAM_APP_PREFIX,
-  EXAM_LOGIN_URL,
   EXAM_QUERY_TIMEOUT_MS,
-  isExamRowsMessage,
-  normalizeExamRowsMessage,
-} from "@/services/exam-import";
+  normalizeExamImportMessage,
+  buildExamFetchScript,
+  getExamImportPage,
+} from "@/services/exam-import/webview-import";
 import { useExamStore } from "@/store/exam";
 import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
@@ -55,15 +60,36 @@ const PROGRESS_STRIPE_GAP = 10;
 const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
 
 export default function ExamImportScreen() {
+  useMarkRouteInteractive();
+  const { source } = useLocalSearchParams<{ source?: string }>();
   const studentId = useUserBindStore((user) =>
-    hasSyncedProfile(user) && isBachelorAccount(user) ? user.studentId : "",
+    hasSyncedProfile(user) ? user.studentId : "",
   );
   if (!studentId) return <Redirect href="/" />;
-  return <ExamImport key={studentId} studentId={studentId} />;
+  if (source !== "bachelor" && source !== "master")
+    return <Redirect href="/exam" />;
+  return (
+    <ExamImport
+      key={source + studentId}
+      studentId={studentId}
+      source={source}
+    />
+  );
 }
 
-function ExamImport({ studentId }: { studentId: string }) {
-  useMarkRouteInteractive();
+function leaveImport() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/exam");
+}
+
+function ExamImport({
+  studentId,
+  source,
+}: {
+  studentId: string;
+  source: AcademicSystem;
+}) {
+  const { loginUrl, homePrefix } = getExamImportPage(source);
   const ready = useAcademicManualSession();
   const t = useT();
   const webview = useRef<WebView>(null);
@@ -73,26 +99,22 @@ function ExamImport({ studentId }: { studentId: string }) {
   const injectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const finish = useCallback(
-    (success: boolean, message?: string, count?: number, notify = true) => {
-      if (finished.current) return;
-      finished.current = true;
-      if (injectTimer.current) clearTimeout(injectTimer.current);
-      if (queryTimer.current) clearTimeout(queryTimer.current);
-      disposeAcademicWebView(webview.current);
-      injected.current = false;
+  const [snapshot] = useState(useExamStore.getState);
+  const [pending, setPending] = useState<ExamImportResult | null>(null);
 
-      if (success) {
-        Toast.show({
-          type: "success",
-          text1: t("exam.importSuccess"),
-          text2:
-            typeof count === "number"
-              ? t("exam.importSuccessSub", { n: count })
-              : undefined,
-          position: "bottom",
-        });
-      } else if (notify) {
+  const stopQuery = useCallback((view = webview.current) => {
+    if (finished.current) return false;
+    finished.current = true;
+    if (injectTimer.current) clearTimeout(injectTimer.current);
+    if (queryTimer.current) clearTimeout(queryTimer.current);
+    disposeAcademicWebView(view);
+    return true;
+  }, []);
+
+  const handleFailure = useCallback(
+    (message?: string | null) => {
+      if (!stopQuery()) return;
+      if (message !== null) {
         Toast.show({
           type: "error",
           text1: t("exam.importFail"),
@@ -100,14 +122,58 @@ function ExamImport({ studentId }: { studentId: string }) {
           position: "bottom",
         });
       }
-
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace("/exam");
-      }
+      leaveImport();
     },
-    [t],
+    [stopQuery, t],
+  );
+
+  const saveResult = useCallback(
+    (result: ExamImportResult) => {
+      const user = useUserBindStore.getState();
+      if (
+        !hasSyncedProfile(user) ||
+        user.studentId !== studentId ||
+        snapshot !== useExamStore.getState()
+      ) {
+        Toast.show({
+          type: "error",
+          text1: t("exam.importFail"),
+          text2: t("exam.importCancelled"),
+          position: "bottom",
+        });
+        leaveImport();
+        return;
+      }
+      snapshot.setExamData({ ...result, studentId, importSource: source });
+      Toast.show({
+        type: "success",
+        text1: t("exam.importSuccess"),
+        text2: t("exam.importSuccessSub", { n: result.exams.length }),
+        position: "bottom",
+      });
+      leaveImport();
+    },
+    [snapshot, studentId, source, t],
+  );
+
+  const handleResult = useCallback(
+    (message: unknown) => {
+      const result = normalizeExamImportMessage(source, message);
+      if (!result) return handleFailure(t("exam.fetchUserFailed"));
+      if (!stopQuery()) return;
+      if (
+        snapshot.studentId === studentId &&
+        snapshot.importSource !== source &&
+        (snapshot.exams.length || snapshot.notArranged.length) &&
+        !result.exams.length &&
+        !result.notArranged.length
+      ) {
+        setPending(result);
+        return;
+      }
+      saveResult(result);
+    },
+    [handleFailure, saveResult, snapshot, source, stopQuery, studentId, t],
   );
 
   const {
@@ -116,8 +182,8 @@ function ExamImport({ studentId }: { studentId: string }) {
     sms,
     smsNode,
   } = useZhlgdAutoLogin(webview, {
-    onCancel: () => finish(false, t("course.smsCancelled")),
-    onPasswordError: () => finish(false, undefined, undefined, false),
+    onCancel: () => handleFailure(t("course.smsCancelled")),
+    onPasswordError: () => handleFailure(null),
   });
 
   const stripeProgress = useSharedValue(0);
@@ -146,11 +212,7 @@ function ExamImport({ studentId }: { studentId: string }) {
     if (!ready) return;
     const currentWebView = webview.current;
     return () => {
-      if (injectTimer.current) clearTimeout(injectTimer.current);
-      if (queryTimer.current) clearTimeout(queryTimer.current);
-      if (!finished.current) {
-        finished.current = true;
-        disposeAcademicWebView(currentWebView);
+      if (stopQuery(currentWebView)) {
         Toast.show({
           type: "error",
           text1: translate("exam.importFail"),
@@ -159,17 +221,17 @@ function ExamImport({ studentId }: { studentId: string }) {
         });
       }
     };
-  }, [ready]);
+  }, [ready, stopQuery]);
 
   useEffect(() => {
-    if (!ready || sms.visible) return;
+    if (!ready || sms.visible || pending) return;
     const timeout = setTimeout(() => {
       if (!injected.current) {
-        finish(false, t("exam.importTimeout"));
+        handleFailure(t("exam.importTimeout"));
       }
     }, ACADEMIC_LOGIN_TIMEOUT_MS);
     return () => clearTimeout(timeout);
-  }, [ready, sms.visible, finish, t]);
+  }, [ready, sms.visible, pending, handleFailure, t]);
 
   const handleError = useCallback(
     (event: WebViewErrorEvent) => {
@@ -180,9 +242,9 @@ function ExamImport({ studentId }: { studentId: string }) {
         webviewUrl: url,
         webviewCode: code,
       });
-      finish(false, t("exam.importFailSub"));
+      handleFailure(t("exam.importFailSub"));
     },
-    [finish, t],
+    [handleFailure, t],
   );
 
   const handleHttpError = useCallback(
@@ -198,9 +260,9 @@ function ExamImport({ studentId }: { studentId: string }) {
           },
         );
       }
-      finish(false, t("exam.importFailSub"));
+      handleFailure(t("exam.importFailSub"));
     },
-    [finish, t],
+    [handleFailure, t],
   );
 
   const handleLoadEnd = useCallback(
@@ -210,36 +272,26 @@ function ExamImport({ studentId }: { studentId: string }) {
       if (injected.current) return;
 
       const url = e.nativeEvent.url;
-      if (url.startsWith(EXAM_APP_PREFIX)) {
+      if (url.startsWith(homePrefix)) {
         if (injectTimer.current) clearTimeout(injectTimer.current);
         pendingUrl.current = url;
-        const script = buildExamFetchScript({
+        const script = buildExamFetchScript(source, studentId, {
           fetchUserFailed: t("exam.fetchUserFailed"),
           importTimeout: t("exam.importTimeout"),
         });
         injectTimer.current = setTimeout(() => {
-          if (
-            !finished.current &&
-            pendingUrl.current.startsWith(EXAM_APP_PREFIX)
-          ) {
+          if (!finished.current && pendingUrl.current.startsWith(homePrefix)) {
             injected.current = true;
             queryTimer.current = setTimeout(
-              () => finish(false, t("exam.importTimeout")),
+              () => handleFailure(t("exam.importTimeout")),
               EXAM_QUERY_TIMEOUT_MS,
             );
-            webview.current?.injectJavaScript(
-              withBachelorSession(
-                script,
-                studentId,
-                t("exam.fetchUserFailed"),
-                "exam",
-              ),
-            );
+            webview.current?.injectJavaScript(script);
           }
         }, 1500);
       }
     },
-    [autoLoginOnLoadEnd, finish, studentId, t],
+    [autoLoginOnLoadEnd, handleFailure, studentId, source, homePrefix, t],
   );
 
   const handleMessage = useCallback(
@@ -247,8 +299,8 @@ function ExamImport({ studentId }: { studentId: string }) {
       if (finished.current || autoLoginOnMessage(event)) return;
       if (
         !injected.current ||
-        !pendingUrl.current.startsWith(EXAM_APP_PREFIX) ||
-        !isWebViewMessageFromPage(event.nativeEvent.url, EXAM_APP_PREFIX)
+        !pendingUrl.current.startsWith(homePrefix) ||
+        !isWebViewMessageFromPage(event.nativeEvent.url, homePrefix)
       )
         return;
 
@@ -265,6 +317,10 @@ function ExamImport({ studentId }: { studentId: string }) {
       }
 
       if (msg?.type === "error") {
+        if (msg.code === "SESSION_UNVERIFIED") {
+          handleFailure(t("exam.unverifiedSource"));
+          return;
+        }
         const err = createWebViewScriptError(msg);
         reportError(err, {
           module: "exam-import",
@@ -274,174 +330,170 @@ function ExamImport({ studentId }: { studentId: string }) {
           webviewErrorStack: msg.stack,
           webviewUrl: msg.url,
         });
-        finish(false, msg.message);
+        handleFailure(msg.message);
         return;
       }
 
-      if (msg?.type === "examRows") {
-        const result = isExamRowsMessage(msg)
-          ? normalizeExamRowsMessage(msg)
-          : null;
-        const user = useUserBindStore.getState();
-        if (
-          !result ||
-          !isBachelorAccount(user) ||
-          user.studentId !== studentId
-        ) {
-          finish(false, t("exam.fetchUserFailed"));
-          return;
-        }
-        useExamStore.getState().setExamData({ ...result, studentId });
-        finish(true, undefined, result.exams.length);
-      }
+      if (msg?.type === "examRows") handleResult(msg);
     },
-    [autoLoginOnMessage, finish, studentId, t],
+    [autoLoginOnMessage, handleFailure, handleResult, homePrefix, t],
   );
 
   return (
     <StackScreenContent>
-      <View style={{ flex: 1 }}>
-        <Stack.Screen options={{ title: t("exam.importTitle") }} />
-        {ready && (
-          <WebView
-            source={{ uri: EXAM_LOGIN_URL }}
-            style={{ flex: 1 }}
-            automaticallyAdjustContentInsets={false}
-            contentInsetAdjustmentBehavior="never"
-            javaScriptEnabled
-            domStorageEnabled
-            thirdPartyCookiesEnabled
-            sharedCookiesEnabled
-            cacheEnabled={false}
-            originWhitelist={["*"]}
-            webviewDebuggingEnabled={IS_DEV}
-            onLoadStart={(event) => {
-              pendingUrl.current = event.nativeEvent.url;
-              if (pendingUrl.current.startsWith(EXAM_APP_PREFIX)) return;
-              if (injected.current) {
-                finish(false, t("exam.importFailSub"));
-              } else if (injectTimer.current) {
-                clearTimeout(injectTimer.current);
-              }
-            }}
-            onLoadEnd={handleLoadEnd}
-            onError={handleError}
-            onHttpError={handleHttpError}
-            onMessage={handleMessage}
-            ref={webview}
-          />
-        )}
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.72)",
-          }}
-          onStartShouldSetResponder={() => true}
-          onMoveShouldSetResponder={() => true}
-        >
+      <Stack.Screen options={{ title: t("exam.importTitle") }} />
+      {pending ? (
+        <ConfirmSheet
+          visible
+          destructive
+          title={t("exam.emptyImportTitle")}
+          description={t("exam.emptyImportDesc")}
+          onClose={leaveImport}
+          onConfirm={() => saveResult(pending)}
+        />
+      ) : (
+        <View style={{ flex: 1 }}>
+          {ready && (
+            <WebView
+              source={{ uri: loginUrl }}
+              style={{ flex: 1 }}
+              automaticallyAdjustContentInsets={false}
+              contentInsetAdjustmentBehavior="never"
+              javaScriptEnabled
+              domStorageEnabled
+              thirdPartyCookiesEnabled
+              sharedCookiesEnabled
+              cacheEnabled={false}
+              originWhitelist={["*"]}
+              webviewDebuggingEnabled={IS_DEV}
+              onLoadStart={(event) => {
+                pendingUrl.current = event.nativeEvent.url;
+                if (pendingUrl.current.startsWith(homePrefix)) return;
+                if (injected.current) {
+                  handleFailure(t("exam.importFailSub"));
+                } else if (injectTimer.current) {
+                  clearTimeout(injectTimer.current);
+                }
+              }}
+              onLoadEnd={handleLoadEnd}
+              onError={handleError}
+              onHttpError={handleHttpError}
+              onMessage={handleMessage}
+              ref={webview}
+            />
+          )}
           <View
             style={{
-              flex: 1,
-              justifyContent: "center",
-              alignItems: "center",
-              paddingHorizontal: 28,
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              backgroundColor: "rgba(0,0,0,0.72)",
             }}
+            onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
           >
             <View
               style={{
-                width: "100%",
-                maxWidth: 320,
-                borderRadius: 8,
-                backgroundColor: "white",
-                paddingHorizontal: 18,
-                paddingBottom: 12,
-                paddingTop: 28,
+                flex: 1,
+                justifyContent: "center",
                 alignItems: "center",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.22,
-                shadowRadius: 18,
-                elevation: 10,
+                paddingHorizontal: 28,
               }}
             >
               <View
                 style={{
-                  position: "absolute",
-                  top: -28,
-                  width: 56,
-                  height: 56,
-                  borderRadius: 28,
+                  width: "100%",
+                  maxWidth: 320,
+                  borderRadius: 8,
                   backgroundColor: "white",
-                  justifyContent: "center",
+                  paddingHorizontal: 18,
+                  paddingBottom: 12,
+                  paddingTop: 28,
                   alignItems: "center",
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.22,
+                  shadowRadius: 18,
+                  elevation: 10,
                 }}
               >
-                <IconSymbol name="assignment" size={30} color="#111827" />
-              </View>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 10,
-                  marginBottom: 10,
-                }}
-              >
-                <ActivityIndicator size="small" color="#178f8b" />
-                <Text
+                <View
                   style={{
-                    fontSize: 16,
-                    fontWeight: "500",
-                    color: "#111827",
+                    position: "absolute",
+                    top: -28,
+                    width: 56,
+                    height: 56,
+                    borderRadius: 28,
+                    backgroundColor: "white",
+                    justifyContent: "center",
+                    alignItems: "center",
                   }}
                 >
-                  {t("exam.importingWait")}
-                </Text>
-              </View>
-              <View
-                style={{
-                  width: "100%",
-                  height: 6,
-                  overflow: "hidden",
-                  backgroundColor: "#4b5563",
-                }}
-              >
-                <Animated.View
-                  style={[
-                    {
-                      position: "absolute",
-                      top: -9,
-                      left: 0,
-                      height: 24,
-                      flexDirection: "row",
-                    },
-                    stripeStyle,
-                  ]}
+                  <IconSymbol name="assignment" size={30} color="#111827" />
+                </View>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 10,
+                    marginBottom: 10,
+                  }}
                 >
-                  {PROGRESS_STRIPES.map((stripe) => (
-                    <View
-                      key={stripe}
-                      style={{
-                        width: PROGRESS_STRIPE_WIDTH,
-                        height: 28,
-                        marginRight: PROGRESS_STRIPE_GAP,
-                        backgroundColor: "#111827",
-                        opacity: 0.5,
-                        transform: [{ rotate: "30deg" }],
-                      }}
-                    />
-                  ))}
-                </Animated.View>
+                  <ActivityIndicator size="small" color="#178f8b" />
+                  <Text
+                    style={{
+                      fontSize: 16,
+                      fontWeight: "500",
+                      color: "#111827",
+                    }}
+                  >
+                    {t("exam.importingWait")}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    width: "100%",
+                    height: 6,
+                    overflow: "hidden",
+                    backgroundColor: "#4b5563",
+                  }}
+                >
+                  <Animated.View
+                    style={[
+                      {
+                        position: "absolute",
+                        top: -9,
+                        left: 0,
+                        height: 24,
+                        flexDirection: "row",
+                      },
+                      stripeStyle,
+                    ]}
+                  >
+                    {PROGRESS_STRIPES.map((stripe) => (
+                      <View
+                        key={stripe}
+                        style={{
+                          width: PROGRESS_STRIPE_WIDTH,
+                          height: 28,
+                          marginRight: PROGRESS_STRIPE_GAP,
+                          backgroundColor: "#111827",
+                          opacity: 0.5,
+                          transform: [{ rotate: "30deg" }],
+                        }}
+                      />
+                    ))}
+                  </Animated.View>
+                </View>
               </View>
             </View>
           </View>
+          {smsNode}
         </View>
-        {smsNode}
-      </View>
+      )}
     </StackScreenContent>
   );
 }

@@ -16,8 +16,11 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 
+import { AcademicImportOptions } from "@/components/layout/academic-import-options";
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { TabBackground } from "@/components/layout/tab-background";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Colors } from "@/constants/theme";
 import { getDayLabels } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAcademicImport } from "@/hooks/use-academic-import";
@@ -28,7 +31,6 @@ import {
   AnimatedPagerView,
   usePagerPosition,
 } from "@/hooks/use-pager-position";
-import { isBachelorAccount } from "@/lib/bachelor-account";
 import { type TKey, useT } from "@/lib/i18n";
 import { getExamStatus } from "@/services/exam-status";
 import {
@@ -50,6 +52,8 @@ const TAB_KEYS: { key: ExamTab; label: TKey }[] = [
   { key: "finished", label: "exam.tabFinished" },
   { key: "notArranged", label: "exam.tabNotArranged" },
 ];
+
+const MASTER_TABS = TAB_KEYS.filter(({ key }) => key !== "notArranged");
 
 type ExamDateParts = { month: string; day: string; weekday: string };
 
@@ -211,12 +215,14 @@ function DateBadge({
 
 const ExamCard = memo(function ExamCard({
   exam,
+  showSeatPlaceholder,
   isDark,
   status,
   pillLabel,
   t,
 }: {
   exam: Exam;
+  showSeatPlaceholder: boolean;
   isDark: boolean;
   status: ExamStatus;
   pillLabel?: string;
@@ -266,11 +272,13 @@ const ExamCard = memo(function ExamCard({
             text={exam.place || t("exam.noPlace")}
             isDark={isDark}
           />
-          <MetaRow
-            icon="grid-outline"
-            text={`${t("exam.seatNo")} · ${exam.seatNo || t("exam.seatPending")}`}
-            isDark={isDark}
-          />
+          {(exam.seatNo || showSeatPlaceholder) && (
+            <MetaRow
+              icon="grid-outline"
+              text={`${t("exam.seatNo")} · ${exam.seatNo || t("exam.seatPending")}`}
+              isDark={isDark}
+            />
+          )}
           {!!exam.teacher && (
             <MetaRow
               icon="person-outline"
@@ -335,6 +343,7 @@ const NotArrangedCard = memo(function NotArrangedCard({
 const SEGMENT_PADDING = 4;
 
 function SegmentedTabs({
+  tabs,
   position,
   activeIndex,
   counts,
@@ -342,6 +351,7 @@ function SegmentedTabs({
   t,
   onChange,
 }: {
+  tabs: typeof TAB_KEYS;
   position: SharedValue<number>;
   activeIndex: number;
   counts: Record<ExamTab, number>;
@@ -350,8 +360,7 @@ function SegmentedTabs({
   onChange: (index: number) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const tabWidth =
-    width > 0 ? (width - SEGMENT_PADDING * 2) / TAB_KEYS.length : 0;
+  const tabWidth = width > 0 ? (width - SEGMENT_PADDING * 2) / tabs.length : 0;
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -388,7 +397,7 @@ function SegmentedTabs({
           ]}
         />
       )}
-      {TAB_KEYS.map((item, index) => {
+      {tabs.map((item, index) => {
         const active = activeIndex === index;
         return (
           <Pressable
@@ -425,13 +434,29 @@ function SegmentedTabs({
 
 export default function ExamScreen() {
   const studentId = useUserBindStore((user) =>
-    isBachelorAccount(user) ? user.studentId : "",
+    user.isBound ? user.studentId : "",
+  );
+  const master = useExamStore(
+    (s) => s.studentId === studentId && s.importSource === "master",
   );
   if (!studentId) return <Redirect href="/" />;
-  return <ExamResults key={studentId} studentId={studentId} />;
+  return (
+    <ExamResults
+      key={studentId + (master ? "-master" : "-bachelor")}
+      studentId={studentId}
+      master={master}
+    />
+  );
 }
 
-function ExamResults({ studentId }: { studentId: string }) {
+function ExamResults({
+  studentId,
+  master,
+}: {
+  studentId: string;
+  master: boolean;
+}) {
+  const tabs = master ? MASTER_TABS : TAB_KEYS;
   useMarkRouteInteractive();
   const t = useT();
   const haptic = useHaptics();
@@ -447,6 +472,7 @@ function ExamResults({ studentId }: { studentId: string }) {
   const importedAt = useExamStore((s) =>
     s.studentId === studentId ? s.importedAt : "",
   );
+
   const examReminder = useSettingsStore((s) => s.examReminder);
   const [tab, setTab] = useState<ExamTab>("upcoming");
 
@@ -476,35 +502,44 @@ function ExamResults({ studentId }: { studentId: string }) {
 
   const pagerRef = useRef<PagerView>(null);
   const { position, handler: pagerScrollHandler } = usePagerPosition();
-  const activeIndex = TAB_KEYS.findIndex((item) => item.key === tab);
+  const activeIndex = tabs.findIndex((item) => item.key === tab);
 
-  const importExams = useAcademicImport("/browser/exam");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const openPicker = useAcademicImport(() => setPickerOpen(true));
 
   const goToPage = useCallback(
     (index: number) => {
-      const next = TAB_KEYS[index]?.key;
+      const next = tabs[index]?.key;
       haptic();
       if (next) setTab(next);
       pagerRef.current?.setPage(index);
     },
-    [haptic],
+    [haptic, tabs],
   );
 
   const handlePageSelected = useCallback(
     (e: PagerViewOnPageSelectedEvent) => {
-      const next = TAB_KEYS[e.nativeEvent.position]?.key;
+      const next = tabs[e.nativeEvent.position]?.key;
       if (!next) return;
       setTab((prev) => {
         if (prev !== next) haptic();
         return next;
       });
     },
-    [haptic],
+    [haptic, tabs],
   );
 
   const hasAnyData = exams.length > 0 || notArranged.length > 0;
   const hasImported = Boolean(importedAt);
+  const emptyState = !hasImported
+    ? { title: t("exam.emptyTitle"), subtitle: t("exam.emptySub") }
+    : !hasAnyData
+      ? { title: t("exam.emptyTerm"), subtitle: undefined }
+      : null;
   const importTime = formatImportTime(importedAt);
+  const importLabel = hasImported
+    ? t("exam.importedCount", { n: exams.length })
+    : t("exam.notImported");
 
   return (
     <StackScreenContent background={<TabBackground windowAnchor="bottom" />}>
@@ -528,9 +563,7 @@ function ExamResults({ studentId }: { studentId: string }) {
                 {term || t("exam.noTerm")}
               </Text>
               <Text className="mt-0.5 text-[13px] text-neutral-400 dark:text-neutral-500">
-                {importedAt
-                  ? t("exam.importedCount", { n: exams.length })
-                  : t("exam.notImported")}
+                {importLabel}
               </Text>
             </View>
             <View className="flex-row items-center gap-2">
@@ -562,7 +595,7 @@ function ExamResults({ studentId }: { studentId: string }) {
                   className="h-11 w-11 items-center justify-center rounded-xl bg-blue-500 active:bg-blue-600"
                   accessibilityRole="button"
                   accessibilityLabel={t("exam.reimport")}
-                  onPress={importExams}
+                  onPress={openPicker}
                 >
                   <Ionicons name="sync" size={20} color="#ffffff" />
                 </Pressable>
@@ -588,7 +621,7 @@ function ExamResults({ studentId }: { studentId: string }) {
               className="mt-3 h-11 flex-row items-center justify-center gap-2 rounded-xl bg-blue-500 active:bg-blue-600"
               accessibilityRole="button"
               accessibilityLabel={t("exam.importNow")}
-              onPress={importExams}
+              onPress={openPicker}
             >
               <Ionicons name="cloud-download-outline" size={18} color="white" />
               <Text className="text-[15px] font-bold text-white">
@@ -610,6 +643,7 @@ function ExamResults({ studentId }: { studentId: string }) {
         </View>
 
         <SegmentedTabs
+          tabs={tabs}
           position={position}
           activeIndex={activeIndex}
           counts={counts}
@@ -637,6 +671,7 @@ function ExamResults({ studentId }: { studentId: string }) {
                 <ExamCard
                   key={exam.id}
                   exam={exam}
+                  showSeatPlaceholder={!master}
                   isDark={isDark}
                   status={status}
                   pillLabel={
@@ -651,12 +686,10 @@ function ExamResults({ studentId }: { studentId: string }) {
             ) : (
               <EmptyState
                 icon="calendar-clear-outline"
-                title={
-                  hasAnyData ? t("exam.emptyUpcoming") : t("exam.emptyTitle")
-                }
-                subtitle={
-                  hasAnyData ? t("exam.emptyCurrentSub") : t("exam.emptySub")
-                }
+                {...(emptyState ?? {
+                  title: t("exam.emptyUpcoming"),
+                  subtitle: t("exam.emptyCurrentSub"),
+                })}
                 isDark={isDark}
               />
             )}
@@ -674,6 +707,7 @@ function ExamResults({ studentId }: { studentId: string }) {
                 <ExamCard
                   key={exam.id}
                   exam={exam}
+                  showSeatPlaceholder={!master}
                   isDark={isDark}
                   status="finished"
                   t={t}
@@ -682,50 +716,60 @@ function ExamResults({ studentId }: { studentId: string }) {
             ) : (
               <EmptyState
                 icon="checkmark-done-outline"
-                title={
-                  hasAnyData ? t("exam.emptyFinished") : t("exam.emptyTitle")
-                }
-                subtitle={
-                  hasAnyData ? t("exam.emptyCurrentSub") : t("exam.emptySub")
-                }
+                {...(emptyState ?? {
+                  title: t("exam.emptyFinished"),
+                  subtitle: t("exam.emptyCurrentSub"),
+                })}
                 isDark={isDark}
               />
             )}
           </ExamListPage>
         </View>
 
-        <View
-          key="notArranged"
-          collapsable={false}
-          style={{ width: "100%", height: "100%" }}
-        >
-          <ExamListPage>
-            {notArranged.length > 0 ? (
-              notArranged.map((item) => (
-                <NotArrangedCard
-                  key={item.id}
-                  item={item}
+        {!master && (
+          <View
+            key="notArranged"
+            collapsable={false}
+            style={{ width: "100%", height: "100%" }}
+          >
+            <ExamListPage>
+              {notArranged.length > 0 ? (
+                notArranged.map((item) => (
+                  <NotArrangedCard
+                    key={item.id}
+                    item={item}
+                    isDark={isDark}
+                    t={t}
+                  />
+                ))
+              ) : (
+                <EmptyState
+                  icon="checkmark-done-outline"
+                  {...(emptyState ?? {
+                    title: t("exam.emptyNotArranged"),
+                    subtitle: t("exam.emptyNotArrangedSub"),
+                  })}
                   isDark={isDark}
-                  t={t}
                 />
-              ))
-            ) : (
-              <EmptyState
-                icon="checkmark-done-outline"
-                title={
-                  hasAnyData ? t("exam.emptyNotArranged") : t("exam.emptyTitle")
-                }
-                subtitle={
-                  hasAnyData
-                    ? t("exam.emptyNotArrangedSub")
-                    : t("exam.emptySub")
-                }
-                isDark={isDark}
-              />
-            )}
-          </ExamListPage>
-        </View>
+              )}
+            </ExamListPage>
+          </View>
+        )}
       </AnimatedPagerView>
+      <BottomSheet
+        visible={pickerOpen}
+        title={t("exam.importTitle")}
+        onClose={() => setPickerOpen(false)}
+      >
+        <AcademicImportOptions
+          iconColor={Colors[isDark ? "dark" : "light"].icon}
+          onSelect={(source) => {
+            haptic();
+            setPickerOpen(false);
+            router.push({ pathname: "/browser/exam", params: { source } });
+          }}
+        />
+      </BottomSheet>
     </StackScreenContent>
   );
 }
@@ -756,7 +800,7 @@ function EmptyState({
 }: {
   icon: ComponentProps<typeof Ionicons>["name"];
   title: string;
-  subtitle: string;
+  subtitle?: string;
   isDark: boolean;
 }) {
   return (
@@ -771,9 +815,11 @@ function EmptyState({
       <Text className="text-base font-bold text-neutral-700 dark:text-neutral-200">
         {title}
       </Text>
-      <Text className="text-center text-[13px] leading-[19px] text-neutral-400 dark:text-neutral-500">
-        {subtitle}
-      </Text>
+      {subtitle && (
+        <Text className="text-center text-[13px] leading-[19px] text-neutral-400 dark:text-neutral-500">
+          {subtitle}
+        </Text>
+      )}
     </View>
   );
 }

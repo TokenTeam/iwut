@@ -119,6 +119,9 @@
     "noTermData": "No courses found for the current term ({term})"
   },
   "exam": {
+    "unverifiedSource": "Could not verify your student ID",
+    "emptyImportTitle": "No exams found",
+    "emptyImportDesc": "Importing will clear your current exam schedule. Continue?",
     "title": "Exams",
     "importTitle": "Import exams",
     "importNow": "Import from the academic system",
@@ -151,6 +154,7 @@
     "unknownCourse": "Unknown course",
     "emptyTitle": "No exams yet",
     "emptySub": "Import exams to see time, place, and seat details here",
+    "emptyTerm": "No exams scheduled for the current term",
     "emptyUpcoming": "No upcoming exams",
     "emptyFinished": "No finished exams",
     "emptyCurrentSub": "No exams in this category for the current term",

@@ -21,7 +21,6 @@ export const SECTIONS: Section[] = [
         route: "/exam",
         filter: {
           requireBound: true,
-          allow: [{ eduLevels: ["本科"] }],
         },
       },
       {

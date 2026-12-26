@@ -119,6 +119,9 @@
     "noTermData": "当前学期({term})无课程数据"
   },
   "exam": {
+    "unverifiedSource": "无法验证学号",
+    "emptyImportTitle": "未查询到考试安排",
+    "emptyImportDesc": "继续导入将清空当前的考试安排，是否继续？",
     "title": "考试安排",
     "importTitle": "考试安排导入",
     "importNow": "从教务系统导入",
@@ -151,6 +154,7 @@
     "unknownCourse": "未知课程",
     "emptyTitle": "还没有考试安排",
     "emptySub": "导入后会在这里显示考试时间、地点和座位号",
+    "emptyTerm": "当前学期暂无考试安排",
     "emptyUpcoming": "暂无未开始考试",
     "emptyFinished": "暂无已完成考试",
     "emptyCurrentSub": "当前学期没有这一类考试",

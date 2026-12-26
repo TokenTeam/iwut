@@ -6,7 +6,7 @@ import type {
   CourseChange,
   CourseMeeting,
 } from "@/services/course-change-notifications";
-import type { ExamImportResult } from "@/services/exam-import";
+import type { ExamImportResult } from "@/services/exam-import/parser";
 import type { Exam } from "@/store/exam";
 import type { Grade } from "@/store/grade";
 

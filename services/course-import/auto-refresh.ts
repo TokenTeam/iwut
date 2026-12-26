@@ -1,10 +1,9 @@
 import { getShanghaiDateIndex } from "@/lib/date";
-import type { Course, ImportType } from "@/store/course";
-
-export type BaseImportType = Exclude<ImportType, "lab">;
+import type { AcademicSystem } from "@/services/academic-session";
+import type { Course } from "@/store/course";
 
 export interface CourseImportOrigin {
-  type: BaseImportType;
+  type: AcademicSystem;
   studentId: string;
 }
 

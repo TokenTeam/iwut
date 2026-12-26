@@ -7,7 +7,10 @@ import {
   getNewGradeNotifications,
   type AcademicNotification,
 } from "@/services/academic-notifications";
-import { withBachelorSession } from "@/services/academic-session";
+import {
+  type AcademicSystem,
+  withBachelorSession,
+} from "@/services/academic-session";
 import { getCourseNotifications } from "@/services/course-change-notifications";
 import {
   canApplyAutoRefresh,
@@ -20,13 +23,11 @@ import {
   normalizeCourseImportMessage,
 } from "@/services/course-import/webview-import";
 import {
-  buildExamFetchScript,
-  EXAM_APP_PREFIX,
-  EXAM_LOGIN_URL,
   EXAM_QUERY_TIMEOUT_MS,
-  isExamRowsMessage,
-  normalizeExamRowsMessage,
-} from "@/services/exam-import";
+  normalizeExamImportMessage,
+  buildExamFetchScript,
+  getExamImportPage,
+} from "@/services/exam-import/webview-import";
 import {
   buildGradeFetchScript,
   GRADE_APP_PREFIX,
@@ -57,7 +58,11 @@ export type RefreshTask = {
       courses: Course[];
       termStart: string;
     }
-  | { type: "exam"; snapshot: ReturnType<typeof useExamStore.getState> }
+  | {
+      type: "exam";
+      source: AcademicSystem;
+      snapshot: ReturnType<typeof useExamStore.getState>;
+    }
   | { type: "grade"; snapshot: ReturnType<typeof useGradeStore.getState> }
 );
 
@@ -66,15 +71,9 @@ export interface AcademicRefreshRun {
   tasks: RefreshTask[];
 }
 
-function needsRefresh(
-  owner: string,
-  syncedAt: string,
-  studentId: string,
-  now: number,
-) {
+function needsDailyRefresh(syncedAt: string, now: number) {
   const lastSuccessAt = Date.parse(syncedAt);
   return (
-    owner !== studentId ||
     !Number.isFinite(lastSuccessAt) ||
     getShanghaiDateIndex(lastSuccessAt) !== getShanghaiDateIndex(now)
   );
@@ -117,20 +116,27 @@ export function getAcademicRefreshRun(
     });
   }
 
-  if (isBachelorAccount(user)) {
-    const exam = useExamStore.getState();
-    if (needsRefresh(exam.studentId, exam.importedAt, user.studentId, now)) {
-      tasks.push({
-        type: "exam",
-        loginUrl: EXAM_LOGIN_URL,
-        homePrefix: EXAM_APP_PREFIX,
-        queryTimeoutMs: EXAM_QUERY_TIMEOUT_MS,
-        snapshot: exam,
-      });
-    }
+  const exam = useExamStore.getState();
+  if (
+    exam.importSource &&
+    exam.studentId === user.studentId &&
+    needsDailyRefresh(exam.importedAt, now)
+  ) {
+    tasks.push({
+      type: "exam",
+      source: exam.importSource,
+      ...getExamImportPage(exam.importSource),
+      queryTimeoutMs: EXAM_QUERY_TIMEOUT_MS,
+      snapshot: exam,
+    });
+  }
 
+  if (isBachelorAccount(user)) {
     const grade = useGradeStore.getState();
-    if (needsRefresh(grade.studentId, grade.syncedAt, user.studentId, now)) {
+    if (
+      grade.studentId !== user.studentId ||
+      needsDailyRefresh(grade.syncedAt, now)
+    ) {
       tasks.push({
         type: "grade",
         loginUrl: GRADE_LOGIN_URL,
@@ -159,16 +165,16 @@ export function buildAcademicRefreshScript(
     );
   }
 
-  const script =
-    task.type === "exam"
-      ? buildExamFetchScript({
-          fetchUserFailed: t("exam.fetchUserFailed"),
-          importTimeout: t("exam.importTimeout"),
-        })
-      : buildGradeFetchScript({
-          fetchFailed: t("grade.fetchFailed"),
-          queryTimeout: t("grade.queryTimeout"),
-        });
+  if (task.type === "exam") {
+    return buildExamFetchScript(task.source, studentId, {
+      fetchUserFailed: t("exam.fetchUserFailed"),
+      importTimeout: t("exam.importTimeout"),
+    });
+  }
+  const script = buildGradeFetchScript({
+    fetchFailed: t("grade.fetchFailed"),
+    queryTimeout: t("grade.queryTimeout"),
+  });
   return withBachelorSession(
     script,
     studentId,
@@ -221,14 +227,11 @@ export function applyAcademicRefreshResult(
     return true;
   }
 
-  if (!isBachelorAccount(user)) return false;
   if (task.type === "exam") {
-    const result = isExamRowsMessage(message)
-      ? normalizeExamRowsMessage(message)
-      : null;
+    const result = normalizeExamImportMessage(task.source, message);
     const store = useExamStore.getState();
     if (!result || store !== task.snapshot) return false;
-    store.setExamData({ ...result, studentId });
+    store.setExamData({ ...result, studentId, importSource: task.source });
     if (
       store.studentId === studentId &&
       store.term &&
@@ -241,6 +244,7 @@ export function applyAcademicRefreshResult(
     return true;
   }
 
+  if (!isBachelorAccount(user)) return false;
   const grades = isGradeRowsMessage(message)
     ? normalizeGradeRowsMessage(message)
     : null;
