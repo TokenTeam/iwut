@@ -1,12 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
-import { Tabs } from "expo-router/js-tabs";
-import {
-  type ComponentProps,
-  type ComponentRef,
-  forwardRef,
-  useEffect,
-} from "react";
+import { Tabs, type TabsScreenOptions } from "expo-router/js-tabs";
+import { type ComponentRef, forwardRef, useEffect } from "react";
 import { View } from "react-native";
 import {
   InnerScreen,
@@ -14,8 +9,7 @@ import {
   type ScreenProps,
 } from "react-native-screens";
 
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { TabButton, type TabIcon } from "@/components/layout/tab-button";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useT } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
@@ -49,32 +43,40 @@ const TAB_COLORS = {
   user: "#FF9500",
 } as const;
 
-function TabIcon({
-  focused,
-  color,
-  icon,
-  iconOutline,
-  activeColor,
-}: {
-  focused: boolean;
-  color: NonNullable<ComponentProps<typeof Ionicons>["color"]>;
-  icon: ComponentProps<typeof Ionicons>["name"];
-  iconOutline: ComponentProps<typeof Ionicons>["name"];
-  activeColor: string;
-}) {
-  return (
-    <Ionicons
-      name={focused ? icon : iconOutline}
-      size={24}
-      color={focused ? activeColor : color}
-    />
-  );
+function tabOptions(
+  title: string,
+  icon: TabIcon,
+  activeColor: string,
+): TabsScreenOptions {
+  if (process.env.EXPO_OS === "android") {
+    return {
+      title,
+      tabBarButton: (props) => (
+        <TabButton
+          {...props}
+          label={title}
+          icon={icon}
+          activeColor={activeColor}
+        />
+      ),
+    };
+  }
+
+  return {
+    title,
+    tabBarActiveTintColor: activeColor,
+    tabBarIcon: ({ color, focused }) => (
+      <Ionicons
+        name={focused ? icon : `${icon}-outline`}
+        size={24}
+        style={{ color }}
+      />
+    ),
+  };
 }
 
 export default function TabLayout() {
   const t = useT();
-  const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme === "dark" ? "dark" : "light"];
   const haptic = useHaptics();
   const warmAllTabs = useStartupStore((state) => state.warmAllTabs);
 
@@ -96,90 +98,25 @@ export default function TabLayout() {
       }}
       screenOptions={{
         lazy: !warmAllTabs,
-        tabBarActiveTintColor: theme.tint,
         headerShown: false,
         sceneStyle: { backgroundColor: "transparent" },
       }}
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: t("nav.home"),
-          tabBarActiveTintColor: TAB_COLORS.home,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              focused={focused}
-              color={
-                typeof color === "number"
-                  ? theme.tabIconDefault
-                  : (color ?? theme.tabIconDefault)
-              }
-              icon="home"
-              iconOutline="home-outline"
-              activeColor={TAB_COLORS.home}
-            />
-          ),
-        }}
+        options={tabOptions(t("nav.home"), "home", TAB_COLORS.home)}
       />
       <Tabs.Screen
         name="course"
-        options={{
-          title: t("nav.course"),
-          tabBarActiveTintColor: TAB_COLORS.course,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              focused={focused}
-              color={
-                typeof color === "number"
-                  ? theme.tabIconDefault
-                  : (color ?? theme.tabIconDefault)
-              }
-              icon="calendar"
-              iconOutline="calendar-outline"
-              activeColor={TAB_COLORS.course}
-            />
-          ),
-        }}
+        options={tabOptions(t("nav.course"), "calendar", TAB_COLORS.course)}
       />
       <Tabs.Screen
         name="function"
-        options={{
-          title: t("nav.function"),
-          tabBarActiveTintColor: TAB_COLORS.function,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              focused={focused}
-              color={
-                typeof color === "number"
-                  ? theme.tabIconDefault
-                  : (color ?? theme.tabIconDefault)
-              }
-              icon="grid"
-              iconOutline="grid-outline"
-              activeColor={TAB_COLORS.function}
-            />
-          ),
-        }}
+        options={tabOptions(t("nav.function"), "grid", TAB_COLORS.function)}
       />
       <Tabs.Screen
         name="user"
-        options={{
-          title: t("nav.user"),
-          tabBarActiveTintColor: TAB_COLORS.user,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              focused={focused}
-              color={
-                typeof color === "number"
-                  ? theme.tabIconDefault
-                  : (color ?? theme.tabIconDefault)
-              }
-              icon="person"
-              iconOutline="person-outline"
-              activeColor={TAB_COLORS.user}
-            />
-          ),
-        }}
+        options={tabOptions(t("nav.user"), "person", TAB_COLORS.user)}
       />
     </Tabs>
   );
