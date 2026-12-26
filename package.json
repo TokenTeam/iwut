@@ -105,7 +105,7 @@
     "expo-atlas": "~0.5.0",
     "lefthook": "~2.3.2",
     "prettier": "~3.10.2",
-    "typescript": "~6.0.3"
+    "typescript": "~7.1.2"
   },
   "overrides": {
     "expo-server": "~59.0.0",
