@@ -88,7 +88,7 @@
     "react-native-svg": "15.16.2",
     "react-native-tcp-socket": "6.4.3",
     "react-native-toast-message": "2.5.2",
-    "react-native-webview": "17.1.0",
+    "react-native-webview": "17.2.0",
     "react-native-worklets": "0.14.1",
     "tailwindcss": "4.3.5",
     "thumbhash": "0.1.1",
