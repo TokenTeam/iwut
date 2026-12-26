@@ -12,7 +12,6 @@ import {
   View,
 } from "react-native";
 import Markdown from "react-native-markdown-renderer";
-import Toast from "react-native-toast-message";
 import { ChevronDown, ChevronUp } from "lucide";
 import { MorphIcon } from "react-native-morphicons";
 
@@ -25,6 +24,10 @@ import {
   useT,
   type ResolvedLang,
 } from "@/lib/i18n";
+import {
+  buildAndroidDownloadUrl,
+  openUpdateDownload,
+} from "@/lib/update-download";
 import {
   resolveLocalizedString,
   resolveLocalizedStringArray,
@@ -45,10 +48,6 @@ const MODAL_SHADOW = {
 const CONTENT_PADDING = { paddingHorizontal: 20, paddingBottom: 4 } as const;
 const CHANGELOG_SCROLL_STYLE = { maxHeight: 220 } as const;
 const CHANGELOG_CONTAINER_STYLE = { padding: 12 } as const;
-
-function buildFallbackAndroidUrl(version: string, channel: string): string {
-  return `https://download.tokenteam.dev/iwut/${version}/${encodeURIComponent(channel)}.apk`;
-}
 
 function formatReleasedAt(
   iso: string | null,
@@ -145,14 +144,8 @@ export function UpdateModal() {
       Platform.OS === "ios"
         ? (downloadUrl?.ios ?? FALLBACK_IOS_URL)
         : (downloadUrl?.android ??
-          buildFallbackAndroidUrl(latestVersion, channel ?? "production"));
-    Linking.openURL(url).catch(() => {
-      Toast.show({
-        type: "error",
-        text1: t("update.downloadFailed"),
-        position: "bottom",
-      });
-    });
+          buildAndroidDownloadUrl(latestVersion, channel ?? "production"));
+    openUpdateDownload(url);
   };
 
   return (

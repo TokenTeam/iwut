@@ -4,10 +4,11 @@ import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -15,6 +16,7 @@ import {
 } from "react-native";
 import Toast from "react-native-toast-message";
 
+import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { MenuGroup, MenuItem } from "@/components/ui/menu-item";
 import { IWUT_WEB_URL } from "@/constants/api";
 import { IS_DEV } from "@/constants/is-dev";
@@ -23,12 +25,17 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useT } from "@/lib/i18n";
+import {
+  buildAndroidDownloadUrl,
+  openUpdateDownload,
+} from "@/lib/update-download";
 import { useDeveloperOptionsStore } from "@/store/developer-options";
 import { useTelemetryStore } from "@/store/telemetry";
 import { useUpdateStore } from "@/store/update";
 
 const icon = require("@/assets/images/icon.png");
 const uniLabel = require("@/assets/images/icon_uni_label.svg");
+const canReturnToStable = IS_DEV && Platform.OS === "android";
 
 export default function AboutScreen() {
   useMarkRouteInteractive();
@@ -43,6 +50,7 @@ export default function AboutScreen() {
   const checking = useUpdateStore((s) => s.checking);
   const check = useUpdateStore((s) => s.check);
   const openUpdateModal = useUpdateStore((s) => s.openModal);
+  const [stableConfirmVisible, setStableConfirmVisible] = useState(false);
   const versionTaps = useRef({ count: 0, lastTapAt: 0 });
 
   const copyToClipboard = useCallback(
@@ -191,6 +199,14 @@ export default function AboutScreen() {
             right={checking ? <ActivityIndicator size="small" /> : undefined}
             onPress={checking ? undefined : handleCheckUpdate}
           />
+          {canReturnToStable && (
+            <MenuItem
+              icon="cloud-download"
+              iconBg="#5856D6"
+              label={t("about.returnToStable")}
+              onPress={() => setStableConfirmVisible(true)}
+            />
+          )}
         </MenuGroup>
 
         <MenuGroup title={t("about.linksGroup")}>
@@ -282,6 +298,19 @@ export default function AboutScreen() {
           </Pressable>
         </View>
       </ScrollView>
+      {canReturnToStable && (
+        <ConfirmSheet
+          visible={stableConfirmVisible}
+          onClose={() => setStableConfirmVisible(false)}
+          title={t("about.returnToStable")}
+          description={t("about.returnToStableDesc")}
+          confirmText={t("about.downloadStable")}
+          onConfirm={() => {
+            setStableConfirmVisible(false);
+            openUpdateDownload(buildAndroidDownloadUrl("latest", "production"));
+          }}
+        />
+      )}
     </>
   );
 }
