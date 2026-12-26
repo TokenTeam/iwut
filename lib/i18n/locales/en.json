@@ -119,6 +119,14 @@
     "noTermData": "No courses found for the current term ({term})"
   },
   "exam": {
+    "selectSource": "Choose academic system",
+    "sourceBachelor": "Undergraduate system",
+    "sourceMaster": "Postgraduate system",
+    "unverifiedSource": "Could not verify your student ID in the {source}. Check the selected system.",
+    "emptySwitchTitle": "Switch to {source}?",
+    "emptySwitchDesc": "No scheduled exams were found in the new system. Switching will replace your current exam list and update your reminders.",
+    "switchAnyway": "Switch anyway",
+    "masterScheduledOnly": "The graduate system only lists published exams.",
     "title": "Exams",
     "importTitle": "Import exams",
     "importNow": "Import from the academic system",
@@ -132,7 +140,7 @@
     "importTimeout": "Request timed out, check your connection and retry",
     "fetchUserFailed": "Failed to load the exam schedule",
     "notImported": "Not imported",
-    "importedCount": "{n} exams imported",
+    "importedCount": "Imported {n}",
     "lastRefreshed": "Last refreshed {time}",
     "noTerm": "Current term",
     "tabUpcoming": "Upcoming",

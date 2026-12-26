@@ -15,6 +15,7 @@ import {
   useZhlgdAutoLogin,
 } from "@/hooks/use-zhlgd-autologin";
 import { isBachelorAccount } from "@/lib/bachelor-account";
+import { getExamSource } from "@/lib/exam-account";
 import { logger } from "@/lib/logger";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
 import {
@@ -70,6 +71,7 @@ export function AcademicAutoRefresh() {
   const profileReady = useUserBindStore(hasSyncedProfile);
   const studentId = useUserBindStore((s) => s.studentId);
   const bachelor = useUserBindStore(isBachelorAccount);
+  const examSource = useUserBindStore(getExamSource);
   const origin = useCourseStore((s) => s.importOrigin);
   const termStart = useCourseStore((s) => s.termStart);
   const manualImportActive = useCourseStore((s) => s.manualImportActive);
@@ -163,6 +165,7 @@ export function AcademicAutoRefresh() {
   }, [
     allowed,
     bachelor,
+    examSource,
     origin,
     run,
     section,
@@ -195,7 +198,11 @@ export function AcademicAutoRefresh() {
     allowed &&
     run !== null &&
     run.studentId === studentId &&
-    (bachelor || run.tasks.every((task) => task.type === "course"));
+    run.tasks.every(
+      (task) =>
+        task.type === "course" ||
+        (task.type === "exam" ? task.source === examSource : bachelor),
+    );
 
   if (run && !canContinue) {
     setRun(null);

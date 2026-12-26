@@ -1,5 +1,11 @@
-import { Redirect, router, Stack } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -17,12 +23,17 @@ import type {
 } from "react-native-webview/lib/WebViewTypes";
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
+import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { IS_DEV } from "@/constants/is-dev";
 import { useAcademicManualSession } from "@/hooks/use-academic-manual-session";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useZhlgdAutoLogin } from "@/hooks/use-zhlgd-autologin";
-import { isBachelorAccount } from "@/lib/bachelor-account";
+import {
+  getExamSource,
+  isExamSource,
+  type ExamSource,
+} from "@/lib/exam-account";
 import { t as translate, useT } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/report";
@@ -32,20 +43,16 @@ import {
   WebViewLoadError,
 } from "@/lib/webview-error";
 import { isWebViewMessageFromPage } from "@/lib/webview-message-source";
-import {
-  ACADEMIC_LOGIN_TIMEOUT_MS,
-  withBachelorSession,
-} from "@/services/academic-session";
+import { ACADEMIC_LOGIN_TIMEOUT_MS } from "@/services/academic-session";
 import { disposeAcademicWebView } from "@/services/course-import/session-cleanup";
 import {
-  buildExamFetchScript,
-  EXAM_APP_PREFIX,
-  EXAM_LOGIN_URL,
   EXAM_QUERY_TIMEOUT_MS,
+  type ExamImportResult,
   isExamRowsMessage,
   normalizeExamRowsMessage,
 } from "@/services/exam-import";
-import { useExamStore } from "@/store/exam";
+import { buildExamScript, getExamPage } from "@/services/exam-webview";
+import { createManualExamImport } from "@/services/manual-exam-import";
 import { hasSyncedProfile, useUserBindStore } from "@/store/user-bind";
 
 const log = logger.extend("ExamImport");
@@ -55,17 +62,42 @@ const PROGRESS_STRIPE_GAP = 10;
 const PROGRESS_STRIPE_PERIOD = PROGRESS_STRIPE_WIDTH + PROGRESS_STRIPE_GAP;
 
 export default function ExamImportScreen() {
+  useMarkRouteInteractive();
+  const params = useLocalSearchParams<{ source?: string }>();
+  const detected = useUserBindStore(getExamSource);
   const studentId = useUserBindStore((user) =>
-    hasSyncedProfile(user) && isBachelorAccount(user) ? user.studentId : "",
+    hasSyncedProfile(user) ? user.studentId : "",
   );
+  const source = isExamSource(params.source) ? params.source : detected;
   if (!studentId) return <Redirect href="/" />;
-  return <ExamImport key={studentId} studentId={studentId} />;
+  if (!source) return <Redirect href="/exam" />;
+  return (
+    <ExamImport
+      key={source + studentId}
+      studentId={studentId}
+      source={source}
+    />
+  );
 }
 
-function ExamImport({ studentId }: { studentId: string }) {
-  useMarkRouteInteractive();
+function leaveImport() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/exam");
+}
+
+function ExamImport({
+  studentId,
+  source,
+}: {
+  studentId: string;
+  source: ExamSource;
+}) {
+  const { loginUrl, homePrefix } = getExamPage(source);
   const ready = useAcademicManualSession();
   const t = useT();
+  const sourceName = t(
+    source === "master" ? "exam.sourceMaster" : "exam.sourceBachelor",
+  );
   const webview = useRef<WebView>(null);
   const injected = useRef(false);
   const finished = useRef(false);
@@ -73,8 +105,40 @@ function ExamImport({ studentId }: { studentId: string }) {
   const injectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [applyResult] = useState(() =>
+    createManualExamImport(studentId, source),
+  );
+  const [pending, setPending] = useState<ExamImportResult | null>(null);
+
+  const complete = useCallback(
+    (result: ExamImportResult, confirmed = false) => {
+      const status = applyResult(result, confirmed);
+      if (status === "confirm") {
+        setPending(result);
+        return;
+      }
+      Toast.show(
+        status === "saved"
+          ? {
+              type: "success",
+              text1: t("exam.importSuccess"),
+              text2: t("exam.importSuccessSub", { n: result.exams.length }),
+              position: "bottom",
+            }
+          : {
+              type: "error",
+              text1: t("exam.importFail"),
+              text2: t("exam.fetchUserFailed"),
+              position: "bottom",
+            },
+      );
+      leaveImport();
+    },
+    [applyResult, t],
+  );
+
   const finish = useCallback(
-    (success: boolean, message?: string, count?: number, notify = true) => {
+    (result: ExamImportResult | null, message?: string, notify = true) => {
       if (finished.current) return;
       finished.current = true;
       if (injectTimer.current) clearTimeout(injectTimer.current);
@@ -82,17 +146,8 @@ function ExamImport({ studentId }: { studentId: string }) {
       disposeAcademicWebView(webview.current);
       injected.current = false;
 
-      if (success) {
-        Toast.show({
-          type: "success",
-          text1: t("exam.importSuccess"),
-          text2:
-            typeof count === "number"
-              ? t("exam.importSuccessSub", { n: count })
-              : undefined,
-          position: "bottom",
-        });
-      } else if (notify) {
+      if (result) return complete(result);
+      if (notify) {
         Toast.show({
           type: "error",
           text1: t("exam.importFail"),
@@ -100,14 +155,9 @@ function ExamImport({ studentId }: { studentId: string }) {
           position: "bottom",
         });
       }
-
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace("/exam");
-      }
+      leaveImport();
     },
-    [t],
+    [complete, t],
   );
 
   const {
@@ -116,8 +166,8 @@ function ExamImport({ studentId }: { studentId: string }) {
     sms,
     smsNode,
   } = useZhlgdAutoLogin(webview, {
-    onCancel: () => finish(false, t("course.smsCancelled")),
-    onPasswordError: () => finish(false, undefined, undefined, false),
+    onCancel: () => finish(null, t("course.smsCancelled")),
+    onPasswordError: () => finish(null, undefined, false),
   });
 
   const stripeProgress = useSharedValue(0);
@@ -165,7 +215,7 @@ function ExamImport({ studentId }: { studentId: string }) {
     if (!ready || sms.visible) return;
     const timeout = setTimeout(() => {
       if (!injected.current) {
-        finish(false, t("exam.importTimeout"));
+        finish(null, t("exam.importTimeout"));
       }
     }, ACADEMIC_LOGIN_TIMEOUT_MS);
     return () => clearTimeout(timeout);
@@ -180,7 +230,7 @@ function ExamImport({ studentId }: { studentId: string }) {
         webviewUrl: url,
         webviewCode: code,
       });
-      finish(false, t("exam.importFailSub"));
+      finish(null, t("exam.importFailSub"));
     },
     [finish, t],
   );
@@ -198,7 +248,7 @@ function ExamImport({ studentId }: { studentId: string }) {
           },
         );
       }
-      finish(false, t("exam.importFailSub"));
+      finish(null, t("exam.importFailSub"));
     },
     [finish, t],
   );
@@ -210,36 +260,26 @@ function ExamImport({ studentId }: { studentId: string }) {
       if (injected.current) return;
 
       const url = e.nativeEvent.url;
-      if (url.startsWith(EXAM_APP_PREFIX)) {
+      if (url.startsWith(homePrefix)) {
         if (injectTimer.current) clearTimeout(injectTimer.current);
         pendingUrl.current = url;
-        const script = buildExamFetchScript({
+        const script = buildExamScript(source, studentId, {
           fetchUserFailed: t("exam.fetchUserFailed"),
           importTimeout: t("exam.importTimeout"),
         });
         injectTimer.current = setTimeout(() => {
-          if (
-            !finished.current &&
-            pendingUrl.current.startsWith(EXAM_APP_PREFIX)
-          ) {
+          if (!finished.current && pendingUrl.current.startsWith(homePrefix)) {
             injected.current = true;
             queryTimer.current = setTimeout(
-              () => finish(false, t("exam.importTimeout")),
+              () => finish(null, t("exam.importTimeout")),
               EXAM_QUERY_TIMEOUT_MS,
             );
-            webview.current?.injectJavaScript(
-              withBachelorSession(
-                script,
-                studentId,
-                t("exam.fetchUserFailed"),
-                "exam",
-              ),
-            );
+            webview.current?.injectJavaScript(script);
           }
         }, 1500);
       }
     },
-    [autoLoginOnLoadEnd, finish, studentId, t],
+    [autoLoginOnLoadEnd, finish, studentId, source, homePrefix, t],
   );
 
   const handleMessage = useCallback(
@@ -247,8 +287,8 @@ function ExamImport({ studentId }: { studentId: string }) {
       if (finished.current || autoLoginOnMessage(event)) return;
       if (
         !injected.current ||
-        !pendingUrl.current.startsWith(EXAM_APP_PREFIX) ||
-        !isWebViewMessageFromPage(event.nativeEvent.url, EXAM_APP_PREFIX)
+        !pendingUrl.current.startsWith(homePrefix) ||
+        !isWebViewMessageFromPage(event.nativeEvent.url, homePrefix)
       )
         return;
 
@@ -265,6 +305,10 @@ function ExamImport({ studentId }: { studentId: string }) {
       }
 
       if (msg?.type === "error") {
+        if (msg.code === "SESSION_UNVERIFIED") {
+          finish(null, t("exam.unverifiedSource", { source: sourceName }));
+          return;
+        }
         const err = createWebViewScriptError(msg);
         reportError(err, {
           module: "exam-import",
@@ -274,29 +318,35 @@ function ExamImport({ studentId }: { studentId: string }) {
           webviewErrorStack: msg.stack,
           webviewUrl: msg.url,
         });
-        finish(false, msg.message);
+        finish(null, msg.message);
         return;
       }
 
       if (msg?.type === "examRows") {
         const result = isExamRowsMessage(msg)
-          ? normalizeExamRowsMessage(msg)
+          ? normalizeExamRowsMessage(msg, source)
           : null;
-        const user = useUserBindStore.getState();
-        if (
-          !result ||
-          !isBachelorAccount(user) ||
-          user.studentId !== studentId
-        ) {
-          finish(false, t("exam.fetchUserFailed"));
-          return;
-        }
-        useExamStore.getState().setExamData({ ...result, studentId });
-        finish(true, undefined, result.exams.length);
+        finish(result, t("exam.fetchUserFailed"));
       }
     },
-    [autoLoginOnMessage, finish, studentId, t],
+    [autoLoginOnMessage, finish, source, sourceName, homePrefix, t],
   );
+
+  if (pending) {
+    return (
+      <StackScreenContent>
+        <Stack.Screen options={{ title: t("exam.importTitle") }} />
+        <ConfirmSheet
+          visible
+          title={t("exam.emptySwitchTitle", { source: sourceName })}
+          description={t("exam.emptySwitchDesc")}
+          confirmText={t("exam.switchAnyway")}
+          onClose={leaveImport}
+          onConfirm={() => complete(pending, true)}
+        />
+      </StackScreenContent>
+    );
+  }
 
   return (
     <StackScreenContent>
@@ -304,7 +354,7 @@ function ExamImport({ studentId }: { studentId: string }) {
         <Stack.Screen options={{ title: t("exam.importTitle") }} />
         {ready && (
           <WebView
-            source={{ uri: EXAM_LOGIN_URL }}
+            source={{ uri: loginUrl }}
             style={{ flex: 1 }}
             automaticallyAdjustContentInsets={false}
             contentInsetAdjustmentBehavior="never"
@@ -317,9 +367,9 @@ function ExamImport({ studentId }: { studentId: string }) {
             webviewDebuggingEnabled={IS_DEV}
             onLoadStart={(event) => {
               pendingUrl.current = event.nativeEvent.url;
-              if (pendingUrl.current.startsWith(EXAM_APP_PREFIX)) return;
+              if (pendingUrl.current.startsWith(homePrefix)) return;
               if (injected.current) {
-                finish(false, t("exam.importFailSub"));
+                finish(null, t("exam.importFailSub"));
               } else if (injectTimer.current) {
                 clearTimeout(injectTimer.current);
               }

@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import type { ExamSource } from "@/lib/exam-account";
 import { zustandStorage } from "@/lib/storage";
 import {
   clearCourseImportSession,
@@ -21,6 +22,7 @@ export interface StudentProfile {
 }
 
 interface UserBindStore extends StudentProfile {
+  verifiedExamSource: ExamSource | null;
   isBound: boolean;
   username: string;
   bind: (
@@ -48,6 +50,7 @@ export const useUserBindStore = create<UserBindStore>()(
   persist(
     (set, get) => ({
       isBound: false,
+      verifiedExamSource: null,
       username: "",
       studentId: "",
       studentName: "",
@@ -61,7 +64,7 @@ export const useUserBindStore = create<UserBindStore>()(
         if (get().studentId !== profile.studentId) {
           useAcademicNotificationStore.getState().clear();
         }
-        set({ isBound: true, username, ...profile });
+        set({ isBound: true, username, ...profile, verifiedExamSource: null });
       },
 
       verifyStudentId: (username, { studentId, studentName, cardId }) => {
@@ -87,6 +90,7 @@ export const useUserBindStore = create<UserBindStore>()(
         useCourseStore.getState().clearImportOrigin();
         set({
           isBound: false,
+          verifiedExamSource: null,
           username: "",
           studentId: "",
           studentName: "",
@@ -118,6 +122,7 @@ export const useUserBindStore = create<UserBindStore>()(
       storage: zustandStorage,
       partialize: (state) => ({
         isBound: state.isBound,
+        verifiedExamSource: state.verifiedExamSource,
         username: state.username,
         studentId: state.studentId,
         studentName: state.studentName,

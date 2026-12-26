@@ -18,6 +18,7 @@ import Animated, {
 
 import { StackScreenContent } from "@/components/layout/stack-screen-content";
 import { TabBackground } from "@/components/layout/tab-background";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { getDayLabels } from "@/constants/weekdays";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAcademicImport } from "@/hooks/use-academic-import";
@@ -28,7 +29,7 @@ import {
   AnimatedPagerView,
   usePagerPosition,
 } from "@/hooks/use-pager-position";
-import { isBachelorAccount } from "@/lib/bachelor-account";
+import { getExamSource, type ExamSource } from "@/lib/exam-account";
 import { type TKey, useT } from "@/lib/i18n";
 import { getExamStatus } from "@/services/exam-status";
 import {
@@ -425,7 +426,7 @@ function SegmentedTabs({
 
 export default function ExamScreen() {
   const studentId = useUserBindStore((user) =>
-    isBachelorAccount(user) ? user.studentId : "",
+    user.isBound ? user.studentId : "",
   );
   if (!studentId) return <Redirect href="/" />;
   return <ExamResults key={studentId} studentId={studentId} />;
@@ -447,6 +448,7 @@ function ExamResults({ studentId }: { studentId: string }) {
   const importedAt = useExamStore((s) =>
     s.studentId === studentId ? s.importedAt : "",
   );
+  const source = useUserBindStore(getExamSource);
   const examReminder = useSettingsStore((s) => s.examReminder);
   const [tab, setTab] = useState<ExamTab>("upcoming");
 
@@ -479,6 +481,16 @@ function ExamResults({ studentId }: { studentId: string }) {
   const activeIndex = TAB_KEYS.findIndex((item) => item.key === tab);
 
   const importExams = useAcademicImport("/browser/exam");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pendingSource = useRef<ExamSource | null>(null);
+  const openPicker = () => {
+    haptic();
+    setPickerOpen(true);
+  };
+  const importCurrent = () => {
+    if (source) importExams();
+    else openPicker();
+  };
 
   const goToPage = useCallback(
     (index: number) => {
@@ -505,6 +517,12 @@ function ExamResults({ studentId }: { studentId: string }) {
   const hasAnyData = exams.length > 0 || notArranged.length > 0;
   const hasImported = Boolean(importedAt);
   const importTime = formatImportTime(importedAt);
+  const importLabel = hasImported
+    ? t("exam.importedCount", { n: exams.length })
+    : t("exam.notImported");
+  const sourceLabel = source
+    ? t(source === "master" ? "course.master" : "course.bachelor")
+    : t("exam.selectSource");
 
   return (
     <StackScreenContent background={<TabBackground windowAnchor="bottom" />}>
@@ -523,16 +541,35 @@ function ExamResults({ studentId }: { studentId: string }) {
                 color="#3b82f6"
               />
             </View>
-            <View className="flex-1">
+            <Pressable
+              className="min-h-12 flex-1 justify-center active:opacity-60"
+              accessibilityRole="button"
+              accessibilityLabel={`${term || t("exam.noTerm")}，${sourceLabel}，${importLabel}`}
+              accessibilityHint={t("exam.selectSource")}
+              accessibilityState={{ expanded: pickerOpen }}
+              onPress={openPicker}
+            >
               <Text className="text-[17px] font-bold text-neutral-900 dark:text-neutral-50">
                 {term || t("exam.noTerm")}
               </Text>
-              <Text className="mt-0.5 text-[13px] text-neutral-400 dark:text-neutral-500">
-                {importedAt
-                  ? t("exam.importedCount", { n: exams.length })
-                  : t("exam.notImported")}
-              </Text>
-            </View>
+              <View className="mt-0.5 flex-row flex-wrap items-center gap-x-1.5">
+                <View className="flex-row items-center gap-0.5">
+                  <Text className="text-[13px] font-medium text-blue-600 dark:text-blue-400">
+                    {sourceLabel}
+                  </Text>
+                  <Ionicons
+                    name="chevron-down"
+                    size={13}
+                    color={isDark ? "#60a5fa" : "#2563eb"}
+                  />
+                </View>
+                {source && (
+                  <Text className="text-[13px] text-neutral-500 dark:text-neutral-400">
+                    · {importLabel}
+                  </Text>
+                )}
+              </View>
+            </Pressable>
             <View className="flex-row items-center gap-2">
               <Pressable
                 className="p-1 active:opacity-60"
@@ -562,7 +599,7 @@ function ExamResults({ studentId }: { studentId: string }) {
                   className="h-11 w-11 items-center justify-center rounded-xl bg-blue-500 active:bg-blue-600"
                   accessibilityRole="button"
                   accessibilityLabel={t("exam.reimport")}
-                  onPress={importExams}
+                  onPress={importCurrent}
                 >
                   <Ionicons name="sync" size={20} color="#ffffff" />
                 </Pressable>
@@ -588,7 +625,7 @@ function ExamResults({ studentId }: { studentId: string }) {
               className="mt-3 h-11 flex-row items-center justify-center gap-2 rounded-xl bg-blue-500 active:bg-blue-600"
               accessibilityRole="button"
               accessibilityLabel={t("exam.importNow")}
-              onPress={importExams}
+              onPress={importCurrent}
             >
               <Ionicons name="cloud-download-outline" size={18} color="white" />
               <Text className="text-[15px] font-bold text-white">
@@ -716,9 +753,11 @@ function ExamResults({ studentId }: { studentId: string }) {
                   hasAnyData ? t("exam.emptyNotArranged") : t("exam.emptyTitle")
                 }
                 subtitle={
-                  hasAnyData
-                    ? t("exam.emptyNotArrangedSub")
-                    : t("exam.emptySub")
+                  source === "master" && hasImported
+                    ? t("exam.masterScheduledOnly")
+                    : hasAnyData
+                      ? t("exam.emptyNotArrangedSub")
+                      : t("exam.emptySub")
                 }
                 isDark={isDark}
               />
@@ -726,6 +765,60 @@ function ExamResults({ studentId }: { studentId: string }) {
           </ExamListPage>
         </View>
       </AnimatedPagerView>
+      <BottomSheet
+        title={t("exam.selectSource")}
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onDismiss={() => {
+          const next = pendingSource.current;
+          pendingSource.current = null;
+          if (next) importExams(next);
+        }}
+      >
+        <View className="px-3 pb-2">
+          {(["bachelor", "master"] as const).map((option) => {
+            const selected = source === option;
+            return (
+              <Pressable
+                key={option}
+                className="min-h-12 flex-row items-center gap-3 rounded-xl px-3 py-3 active:bg-neutral-100 dark:active:bg-neutral-700"
+                style={{
+                  backgroundColor: selected
+                    ? "rgba(59, 130, 246, 0.1)"
+                    : "transparent",
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                onPress={() => {
+                  haptic();
+                  if (!selected || !hasImported) pendingSource.current = option;
+                  setPickerOpen(false);
+                }}
+              >
+                <Ionicons
+                  name={option === "master" ? "book-outline" : "school-outline"}
+                  size={21}
+                  color={selected ? "#3b82f6" : isDark ? "#a3a3a3" : "#737373"}
+                />
+                <Text
+                  className={`flex-1 text-[15px] ${selected ? "font-semibold text-blue-600 dark:text-blue-400" : "font-medium text-neutral-800 dark:text-neutral-100"}`}
+                >
+                  {t(
+                    option === "master"
+                      ? "exam.sourceMaster"
+                      : "exam.sourceBachelor",
+                  )}
+                </Text>
+                <Ionicons
+                  name={selected ? "checkmark-circle" : "ellipse-outline"}
+                  size={20}
+                  color={selected ? "#3b82f6" : "#a3a3a3"}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      </BottomSheet>
     </StackScreenContent>
   );
 }

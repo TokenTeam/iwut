@@ -119,6 +119,14 @@
     "noTermData": "当前学期({term})无课程数据"
   },
   "exam": {
+    "selectSource": "选择教务系统",
+    "sourceBachelor": "本科生教务系统",
+    "sourceMaster": "研究生教务系统",
+    "unverifiedSource": "未能在{source}验证当前学号，请检查所选系统。",
+    "emptySwitchTitle": "切换到{source}？",
+    "emptySwitchDesc": "新系统未查到已安排的考试。切换后将替换当前考试列表，并更新相关提醒。",
+    "switchAnyway": "仍然切换",
+    "masterScheduledOnly": "研究生系统仅提供已发布的考试安排",
     "title": "考试安排",
     "importTitle": "考试安排导入",
     "importNow": "从教务系统导入",
@@ -132,7 +140,7 @@
     "importTimeout": "加载超时，请检查网络连接并重试",
     "fetchUserFailed": "获取考试安排失败",
     "notImported": "尚未导入",
-    "importedCount": "已导入 {n} 场考试",
+    "importedCount": "已导入 {n} 场",
     "lastRefreshed": "最近刷新 {time}",
     "noTerm": "当前学期",
     "tabUpcoming": "未开始",

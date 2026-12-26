@@ -1,3 +1,5 @@
+import type { ExamSource } from "@/lib/exam-account";
+import { isValidCourseTimeRange } from "@/services/course-time";
 import type { Exam, NotArrangedExamCourse } from "@/store/exam";
 
 export const EXAM_LOGIN_URL =
@@ -137,18 +139,27 @@ function normalizeExamClock(value: string): string {
   return value.replace(/^(\d):/, "0$1:");
 }
 
+const EMPTY_EXAM_TIME = {
+  date: "",
+  startTime: "",
+  endTime: "",
+  startAt: "",
+  endAt: "",
+};
+
 function parseExamTime(
   value: unknown,
+  source: ExamSource,
 ): Pick<Exam, "date" | "startTime" | "endTime" | "startAt" | "endAt"> {
   const text = clean(value);
   const match =
     /^(\d{4})年(\d{1,2})月(\d{1,2})日\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(
       text,
     ) ??
-    /^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(text);
-  if (!match) {
-    return { date: "", startTime: "", endTime: "", startAt: "", endAt: "" };
-  }
+    /^(\d{4})-(\d{1,2})-(\d{1,2})(?:\[[^\]]+\])?\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(
+      text,
+    );
+  if (!match) return EMPTY_EXAM_TIME;
 
   const year = match[1];
   const month = match[2].padStart(2, "0");
@@ -156,6 +167,17 @@ function parseExamTime(
   const startTime = normalizeExamClock(match[4]);
   const endTime = normalizeExamClock(match[5]);
   const date = `${year}-${month}-${day}`;
+  if (source === "master") {
+    // 用 UTC 回读日期，防止非闰年的 2 月 29 日被自动进位到 3 月 1 日。
+    const dayUtc = new Date(`${date}T00:00:00Z`);
+    if (
+      match[0] !== text ||
+      !Number.isFinite(dayUtc.getTime()) ||
+      dayUtc.toISOString().slice(0, 10) !== date ||
+      !isValidCourseTimeRange(startTime, endTime)
+    )
+      return EMPTY_EXAM_TIME;
+  }
   return {
     date,
     startTime,
@@ -170,8 +192,12 @@ function titleId(row: RawExamRow, index: number): string {
   return parts.filter(Boolean).join("-");
 }
 
-function normalizeExam(row: RawExamRow, index: number): Exam {
-  const time = parseExamTime(row.KSSJMS);
+function normalizeExam(
+  row: RawExamRow,
+  index: number,
+  source: ExamSource,
+): Exam {
+  const time = parseExamTime(row.KSSJMS, source);
   const rawStatus = clean(row.KSZT);
   return {
     id: titleId(row, index),
@@ -203,14 +229,19 @@ function normalizeNotArranged(
 
 export function normalizeExamRowsMessage(
   msg: ExamRowsMessage,
+  source: ExamSource = "bachelor",
 ): ExamImportResult | null {
   if (!msg.arranged.every(isExamRow) || !msg.notArranged.every(isExamRow)) {
     return null;
   }
 
+  const exams = msg.arranged.map((row, index) =>
+    normalizeExam(row, index, source),
+  );
+  if (source === "master" && exams.some((exam) => !exam.startAt)) return null;
   return {
     term: msg.term.trim(),
-    exams: msg.arranged.map(normalizeExam).sort((a, b) => {
+    exams: exams.sort((a, b) => {
       const aTime = Date.parse(a.startAt);
       const bTime = Date.parse(b.startAt);
       if (Number.isNaN(aTime) && Number.isNaN(bTime)) return 0;
