@@ -1,7 +1,7 @@
 {
   "name": "iwut",
   "main": "expo-router/entry",
-  "version": "0.3.37",
+  "version": "0.3.38",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {
@@ -17,12 +17,12 @@
     "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore"
   },
   "dependencies": {
-    "@bacons/apple-targets": "5.0.0",
-    "@bsky.app/expo-image-crop-tool": "0.5.1",
+    "@bacons/apple-targets": "~5.0.0",
+    "@bsky.app/expo-image-crop-tool": "~0.5.2",
     "@expo/material-symbols": "0.1.1",
     "@expo/ui": "~59.0.6",
     "@expo/vector-icons": "15.1.1",
-    "@preeternal/react-native-cookie-manager": "6.3.3",
+    "@preeternal/react-native-cookie-manager": "~7.2.0",
     "@react-native-assets/slider": "~11.0.13",
     "@react-native-masked-view/masked-view": "0.3.2",
     "@sentry/react-native": "~8.28.1",
@@ -64,9 +64,9 @@
     "expo-updates": "~59.0.3",
     "expo-web-browser": "~59.0.1",
     "jszip": "3.10.2",
-    "lucide": "1.87.0",
+    "lucide": "~1.96.0",
     "nativewind": "5.0.0-rc.0",
-    "node-forge": "1.4.4",
+    "node-forge": "~1.4.6",
     "prism-react-renderer": "2.4.1",
     "prismjs": "1.30.0",
     "qrcode": "1.5.4",
@@ -86,17 +86,17 @@
     "react-native-safe-area-context": "5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.2",
-    "react-native-tcp-socket": "6.4.3",
-    "react-native-toast-message": "2.5.2",
+    "react-native-tcp-socket": "~6.4.5",
+    "react-native-toast-message": "~2.5.3",
     "react-native-webview": "17.1.0",
     "react-native-worklets": "0.14.1",
     "tailwindcss": "4.3.5",
     "thumbhash": "0.1.1",
-    "zustand": "5.1.0"
+    "zustand": "~5.1.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
-    "@types/bun": "1.4.5",
+    "@types/bun": "~1.5.0",
     "@types/react": "19.3.0",
     "eslint": "~9",
     "eslint-config-expo": "~59.0.0",

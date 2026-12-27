@@ -17,7 +17,7 @@ const config: ExpoConfig = {
         ? "掌上吾理 Dev"
         : "掌上吾理",
   slug: "iwut",
-  version: "0.3.37",
+  version: "0.3.38",
   githubUrl: "https://github.com/TokenTeam/iwut",
   runtimeVersion: {
     policy: "appVersion",
@@ -156,7 +156,7 @@ const config: ExpoConfig = {
     ],
     "./plugins/with-sentry-filter.js",
     [
-      "@sentry/react-native/expo",
+      "@sentry/react-native",
       {
         url: "https://sentry.io/",
         organization: "tokenteam",
