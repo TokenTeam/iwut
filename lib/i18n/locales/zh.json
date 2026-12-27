@@ -2,6 +2,7 @@
   "common": {
     "openSettingsFailed": "无法打开系统设置",
     "confirm": "确认",
+    "confirmCountdown": "{label}（{n}）",
     "cancel": "取消",
     "ok": "确定",
     "save": "保存",
@@ -622,6 +623,9 @@
     "returnToStable": "回到正式版",
     "returnToStableDesc": "正式版可能无法读取开发版保存的部分数据，建议安装前先备份重要数据。\n如果安装后出现闪退或数据异常，请在系统设置中找到本应用，进入「存储」并选择「清除数据」，然后重新打开应用。清除数据会删除本地记录和设置。",
     "downloadStable": "下载正式版",
+    "tryPreview": "体验预览版",
+    "tryPreviewDesc": "预览版可以提前体验新功能，但可能存在闪退或数据兼容性问题，建议安装前先备份重要数据。\n如果遇到问题，可在「关于」的「更新」中回到正式版。若问题仍未解决，可在系统设置中清除本应用的数据，这会删除本地记录和设置。",
+    "downloadPreview": "下载预览版",
     "newVersionAvailable": "新版本 {v}",
     "newVersionFound": "发现新版本",
     "upToDate": "当前已是最新版本",

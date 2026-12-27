@@ -35,7 +35,7 @@ import { useUpdateStore } from "@/store/update";
 
 const icon = require("@/assets/images/icon.png");
 const uniLabel = require("@/assets/images/icon_uni_label.svg");
-const canReturnToStable = IS_DEV && Platform.OS === "android";
+const isAndroid = Platform.OS === "android";
 
 export default function AboutScreen() {
   useMarkRouteInteractive();
@@ -50,7 +50,7 @@ export default function AboutScreen() {
   const checking = useUpdateStore((s) => s.checking);
   const check = useUpdateStore((s) => s.check);
   const openUpdateModal = useUpdateStore((s) => s.openModal);
-  const [stableConfirmVisible, setStableConfirmVisible] = useState(false);
+  const [downloadConfirmVisible, setDownloadConfirmVisible] = useState(false);
   const versionTaps = useRef({ count: 0, lastTapAt: 0 });
 
   const copyToClipboard = useCallback(
@@ -66,7 +66,10 @@ export default function AboutScreen() {
   );
 
   const handleVersionPress = () => {
-    if (!IS_DEV) return;
+    if (!IS_DEV) {
+      setDownloadConfirmVisible(true);
+      return;
+    }
 
     const { enabled, setEnabled } = useDeveloperOptionsStore.getState();
     if (enabled) {
@@ -159,7 +162,7 @@ export default function AboutScreen() {
             {t("about.appName")}
           </Text>
           <Pressable
-            disabled={!IS_DEV}
+            disabled={!IS_DEV && !isAndroid}
             onPress={handleVersionPress}
             accessibilityRole="button"
             accessibilityLabel={t("about.version")}
@@ -204,12 +207,12 @@ export default function AboutScreen() {
             right={checking ? <ActivityIndicator size="small" /> : undefined}
             onPress={checking ? undefined : handleCheckUpdate}
           />
-          {canReturnToStable && (
+          {IS_DEV && isAndroid && (
             <MenuItem
               icon="cloud-download"
               iconBg="#5856D6"
               label={t("about.returnToStable")}
-              onPress={() => setStableConfirmVisible(true)}
+              onPress={() => setDownloadConfirmVisible(true)}
             />
           )}
         </MenuGroup>
@@ -303,16 +306,26 @@ export default function AboutScreen() {
           </Pressable>
         </View>
       </ScrollView>
-      {canReturnToStable && (
+      {isAndroid && (
         <ConfirmSheet
-          visible={stableConfirmVisible}
-          onClose={() => setStableConfirmVisible(false)}
-          title={t("about.returnToStable")}
-          description={t("about.returnToStableDesc")}
-          confirmText={t("about.downloadStable")}
+          visible={downloadConfirmVisible}
+          onClose={() => setDownloadConfirmVisible(false)}
+          title={IS_DEV ? t("about.returnToStable") : t("about.tryPreview")}
+          description={
+            IS_DEV ? t("about.returnToStableDesc") : t("about.tryPreviewDesc")
+          }
+          confirmText={
+            IS_DEV ? t("about.downloadStable") : t("about.downloadPreview")
+          }
+          confirmDelaySeconds={IS_DEV ? 0 : 5}
           onConfirm={() => {
-            setStableConfirmVisible(false);
-            openUpdateDownload(buildAndroidDownloadUrl("latest", "production"));
+            setDownloadConfirmVisible(false);
+            openUpdateDownload(
+              buildAndroidDownloadUrl(
+                "latest",
+                IS_DEV ? "production" : "preview",
+              ),
+            );
           }}
         />
       )}
