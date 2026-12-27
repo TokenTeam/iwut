@@ -148,7 +148,12 @@ export default function AboutScreen() {
         <View className="mb-4 items-center rounded-2xl bg-white py-10 dark:bg-neutral-800">
           <Image
             source={icon}
-            style={{ width: 80, height: 80, borderRadius: 18 }}
+            style={{
+              width: 80,
+              height: 80,
+              borderRadius: 18,
+              backgroundColor: "#fff",
+            }}
           />
           <Text className="mt-4 text-xl font-semibold text-neutral-900 dark:text-neutral-100">
             {t("about.appName")}

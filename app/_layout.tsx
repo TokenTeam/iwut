@@ -76,6 +76,7 @@ import Toast from "react-native-toast-message";
 
 import { AcademicAutoRefresh } from "@/components/layout/academic-auto-refresh";
 import { NotificationNavigation } from "@/components/layout/notification-navigation";
+import { SplashReveal } from "@/components/layout/splash-reveal";
 import { AppBlurTargetProvider } from "@/components/ui/app-blur-target";
 import { UpdateModal } from "@/components/ui/update-modal";
 import { Colors, Themes } from "@/constants/theme";
@@ -153,7 +154,7 @@ function RootLayout() {
     ...MaterialIcons.font,
     ...Feather.font,
   });
-  const { onRootLayout: onLayoutRootView, released } = useStartup({
+  const { onRootLayout, released, ready, reveal } = useStartup({
     assetsReady: fontsLoaded || !!fontError,
     routeReady: firstSegment !== undefined,
     inTabs: firstSegment === "(tabs)",
@@ -171,11 +172,15 @@ function RootLayout() {
     );
   }, [themeMode]);
 
-  const widgetChanged = useRef(false);
   useEffect(() => {
     if (!released) return;
     void useAnnouncementStore.getState().fetch();
     void useUpdateStore.getState().check();
+  }, [released]);
+
+  const widgetChanged = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
     const idle = requestIdleCallback(
       () => {
         // 启动期间的课程变更交给后续的订阅同步
@@ -185,7 +190,7 @@ function RootLayout() {
       { timeout: 3000 },
     );
     return () => cancelIdleCallback(idle);
-  }, [released]);
+  }, [ready]);
 
   useEffect(() => {
     const inOnboarding = firstSegment === "onboarding";
@@ -335,7 +340,7 @@ function RootLayout() {
             backgroundColor:
               Colors[colorScheme === "dark" ? "dark" : "light"].background,
           }}
-          onLayout={onLayoutRootView}
+          onLayout={onRootLayout}
         >
           <AcademicAutoRefresh />
           <NotificationNavigation />
@@ -368,9 +373,10 @@ function RootLayout() {
               </Stack>
               <StatusBar style="auto" />
               <Toast />
-              <UpdateModal />
+              {ready && <UpdateModal />}
             </ThemeProvider>
           </View>
+          {reveal && <SplashReveal {...reveal} />}
         </GestureHandlerRootView>
       </AppBlurTargetProvider>
     </SafeAreaProvider>

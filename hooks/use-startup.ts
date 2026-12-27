@@ -1,14 +1,21 @@
 import { router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Appearance } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
+import { Colors } from "@/constants/theme";
 import { logger } from "@/lib/logger";
 import { useStartupStore } from "@/store/startup";
 
 const RENDER_WAIT_MS = 2000;
 const log = logger.extend("Startup");
+// 在应用内主题覆盖系统外观前，记录原生启动屏的背景色
+const backgroundColor =
+  Colors[Appearance.getColorScheme() === "dark" ? "dark" : "light"].background;
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export function useStartup({
   assetsReady,
@@ -26,6 +33,10 @@ export function useStartup({
   const [rootLaidOut, setRootLaidOut] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [released, setReleased] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const [revealFinished, setRevealFinished] = useState(reducedMotion);
+  const finishReveal = useCallback(() => setRevealFinished(true), []);
+  const ready = released && revealFinished;
   const hiding = useRef(false);
   const screenReady = useStartupStore((state) =>
     activeTab === "index"
@@ -46,13 +57,13 @@ export function useStartup({
   }, [assetsReady, inTabs, needsOnboarding]);
 
   useEffect(() => {
-    if (!released || !inTabs || needsOnboarding) return;
+    if (!ready || !inTabs || needsOnboarding) return;
     const startup = useStartupStore.getState();
     if (startup.warmAllTabs) return;
-    // 首屏显示后再挂载剩余 Tab 和课表周次滚轮组件
+    // 动画结束后再挂载剩余 Tab 和课表周次滚轮组件
     const idle = requestIdleCallback(startup.requestAllTabs, { timeout: 2000 });
     return () => cancelIdleCallback(idle);
-  }, [released, inTabs, needsOnboarding]);
+  }, [ready, inTabs, needsOnboarding]);
 
   useEffect(() => {
     if (!rootLaidOut || released) return;
@@ -91,5 +102,12 @@ export function useStartup({
     };
   }, [activeTab, assetsReady, canRelease, released, rootLaidOut, timedOut]);
 
-  return { onRootLayout, released };
+  return {
+    onRootLayout,
+    released,
+    ready,
+    reveal: revealFinished
+      ? null
+      : { backgroundColor, released, onFinish: finishReveal },
+  };
 }

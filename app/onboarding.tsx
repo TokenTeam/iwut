@@ -292,6 +292,7 @@ function AccountWelcome({
             width: 104,
             height: 104,
             borderRadius: 24,
+            backgroundColor: "#fff",
             boxShadow: isDark
               ? "0 10px 26px rgba(0, 0, 0, 0.28)"
               : "0 10px 26px rgba(0, 0, 0, 0.08)",

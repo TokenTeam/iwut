@@ -88,8 +88,7 @@ const config: ExpoConfig = {
     adaptiveIcon: {
       backgroundColor: "#FFFFFF",
       foregroundImage: "./assets/images/android-icon-foreground.png",
-      backgroundImage: "./assets/images/android-icon-background.png",
-      monochromeImage: "./assets/images/android-icon-monochrome.png",
+      monochromeImage: "./assets/images/android-icon-foreground.png",
     },
   },
   locales: {
@@ -134,6 +133,7 @@ const config: ExpoConfig = {
         image: "./assets/images/icon.png",
         imageWidth: 200,
         backgroundColor: "#FFFFFF",
+        dark: { backgroundColor: "#151718" },
       },
     ],
     [
