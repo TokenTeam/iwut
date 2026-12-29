@@ -719,7 +719,9 @@
   "notif": {
     "exactAlarmTitle": "Alarms & reminders permission required",
     "exactAlarmDesc": "Allow Alarms & reminders in system settings, then enable class or exam reminders again.",
-    "scheduleFailed": "Could not schedule reminders. Check system permissions and try again.",
+    "scheduleFailed": "Reminder change failed. Check permissions and retry.",
+    "restoreFailed": "Could not restore reminders. Set them up again.",
+    "backgroundFailed": "Settings saved. Background refresh sync failed.",
     "channelName": "Class reminders",
     "channelDesc": "Shows countdown notifications before class starts",
     "examChannelName": "Exam reminders",

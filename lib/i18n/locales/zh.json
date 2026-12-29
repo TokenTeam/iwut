@@ -719,7 +719,9 @@
   "notif": {
     "exactAlarmTitle": "需要闹钟和提醒权限",
     "exactAlarmDesc": "请在系统设置中允许“闹钟和提醒”，然后重新开启课程或考试提醒。",
-    "scheduleFailed": "创建失败，请检查系统权限后重试",
+    "scheduleFailed": "提醒设置失败，请检查权限后重试",
+    "restoreFailed": "原提醒恢复失败，请重新设置提醒",
+    "backgroundFailed": "提醒设置已保存，后台刷新同步失败",
     "channelName": "课程提醒",
     "channelDesc": "在课程开始前显示倒计时通知",
     "examChannelName": "考试提醒",

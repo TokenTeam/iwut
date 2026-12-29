@@ -22,6 +22,7 @@ import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { MenuGroup, MenuItem } from "@/components/ui/menu-item";
 import { PermissionSettingsSheet } from "@/components/ui/permission-settings-sheet";
 import { useHaptics } from "@/hooks/use-haptics";
+import { useReminderSettings } from "@/hooks/use-reminder-settings";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { buildCourseDndIntervals } from "@/lib/course-dnd";
 import { useT } from "@/lib/i18n";
@@ -40,12 +41,6 @@ import {
 } from "@/modules/diagnostics";
 import { getCourseDndStatus } from "@/modules/notification";
 import { setCourseDndEnabled } from "@/services/course-dnd";
-import {
-  getCourseNotificationPermissionIssue,
-  registerBackgroundRefresh,
-  scheduleWeeklyReminders,
-  unregisterBackgroundRefresh,
-} from "@/services/course-notification";
 import { useCourseStore } from "@/store/course";
 import { useSettingsStore } from "@/store/settings";
 import { useTelemetryStore } from "@/store/telemetry";
@@ -86,11 +81,8 @@ export default function SettingsScreen() {
   );
   const courseDnd = useSettingsStore((s) => s.courseDnd);
   const courseReminder = useSettingsStore((s) => s.courseReminder);
-  const setCourseReminder = useSettingsStore((s) => s.setCourseReminder);
   const examReminder = useSettingsStore((s) => s.examReminder);
-  const setExamReminder = useSettingsStore((s) => s.setExamReminder);
   const reminderMinutes = useSettingsStore((s) => s.reminderMinutes);
-  const setReminderMinutes = useSettingsStore((s) => s.setReminderMinutes);
   const telemetryEnabled = useTelemetryStore((s) => s.enabled);
   const telemetryUpdating = useTelemetryStore((s) => s.updating);
   const setTelemetryEnabled = useTelemetryStore((s) => s.setEnabled);
@@ -129,6 +121,8 @@ export default function SettingsScreen() {
   const [permissionIssue, setPermissionIssue] = useState<
     "notification" | "exact-alarm" | null
   >(null);
+  const { busy: notificationBusy, update: updateReminder } =
+    useReminderSettings(setPermissionIssue);
   const [customMinutes, setCustomMinutes] = useState("");
   const customInputRef = useRef<TextInputInstance>(null);
 
@@ -190,73 +184,11 @@ export default function SettingsScreen() {
     }, [clearing]),
   );
 
-  const syncBackgroundRefresh = async () => {
-    const { courseReminder: cr, examReminder: er } =
-      useSettingsStore.getState();
-    if (cr || er) {
-      await registerBackgroundRefresh();
-    } else {
-      await unregisterBackgroundRefresh();
-    }
-  };
-
-  const showReminderError = (error: unknown) => {
-    reportError(error, { module: "course-notification", action: "settings" });
-    Toast.show({
-      type: "error",
-      text1: t("notif.scheduleFailed"),
-      position: "bottom",
-    });
-  };
-
-  const handleCourseReminderChange = async (value: boolean) => {
-    try {
-      if (value) {
-        const issue = await getCourseNotificationPermissionIssue();
-        if (issue) {
-          setPermissionIssue(issue);
-          return;
-        }
-      }
-
-      setCourseReminder(value);
-      await scheduleWeeklyReminders();
-      await syncBackgroundRefresh();
-    } catch (error) {
-      showReminderError(error);
-    }
-  };
-
-  const handleExamReminderChange = async (value: boolean) => {
-    try {
-      if (value) {
-        const issue = await getCourseNotificationPermissionIssue();
-        if (issue) {
-          setPermissionIssue(issue);
-          return;
-        }
-      }
-
-      setExamReminder(value);
-      await scheduleWeeklyReminders();
-      await syncBackgroundRefresh();
-    } catch (error) {
-      showReminderError(error);
-    }
-  };
-
-  const handleReminderMinutesChange = async (value: number) => {
-    if (value < 1 || value > 120) return;
-    setReminderMinutes(value);
+  const handleReminderMinutesChange = (value: number) => {
+    if (value < 1 || value > 120 || notificationBusy) return;
     setCustomMinutes("");
     setReminderSheetVisible(false);
-    if (courseReminder) {
-      try {
-        await scheduleWeeklyReminders();
-      } catch (error) {
-        showReminderError(error);
-      }
-    }
+    void updateReminder({ reminderMinutes: value });
   };
 
   const handleCustomMinutesSubmit = () => {
@@ -411,7 +343,10 @@ export default function SettingsScreen() {
             right={
               <Switch
                 value={courseReminder}
-                onValueChange={handleCourseReminderChange}
+                disabled={notificationBusy}
+                onValueChange={(value) =>
+                  updateReminder({ courseReminder: value })
+                }
               />
             }
           />
@@ -426,6 +361,7 @@ export default function SettingsScreen() {
                   {t("settings.reminderTimeMins", { n: reminderMinutes })}
                 </Text>
               }
+              disabled={notificationBusy}
               onPress={() => setReminderSheetVisible(true)}
             />
           )}
@@ -438,7 +374,10 @@ export default function SettingsScreen() {
             right={
               <Switch
                 value={examReminder}
-                onValueChange={handleExamReminderChange}
+                disabled={notificationBusy}
+                onValueChange={(value) =>
+                  updateReminder({ examReminder: value })
+                }
               />
             }
           />

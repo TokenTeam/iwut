@@ -23,10 +23,7 @@ interface SettingsStore {
   setPredictiveBackEnabled: (value: boolean) => void;
   setOpenCourseOnLaunch: (value: boolean) => void;
   setAutoRefreshCourses: (value: boolean) => void;
-  setCourseReminder: (value: boolean) => void;
   setCourseDnd: (value: boolean) => void;
-  setExamReminder: (value: boolean) => void;
-  setReminderMinutes: (value: number) => void;
   setCalendarSync: (value: boolean) => void;
   setSyncedCalendarIds: (ids: string[]) => void;
   setLanguage: (value: Lang) => void;
@@ -53,10 +50,7 @@ export const useSettingsStore = create<SettingsStore>()(
         set({ openCourseOnLaunch: value }),
       setAutoRefreshCourses: (value: boolean) =>
         set({ autoRefreshCourses: value }),
-      setCourseReminder: (value: boolean) => set({ courseReminder: value }),
       setCourseDnd: (value: boolean) => set({ courseDnd: value }),
-      setExamReminder: (value: boolean) => set({ examReminder: value }),
-      setReminderMinutes: (value: number) => set({ reminderMinutes: value }),
       setCalendarSync: (value: boolean) => set({ calendarSync: value }),
       setSyncedCalendarIds: (ids: string[]) => set({ syncedCalendarIds: ids }),
       setLanguage: (value: Lang) => {

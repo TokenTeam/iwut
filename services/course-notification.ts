@@ -178,7 +178,14 @@ export function showUpcomingLiveActivity(): Promise<void> {
   return enqueueReminderTask("sync-live-activity", syncUpcomingLiveActivity);
 }
 
-async function syncUpcomingLiveActivity(): Promise<void> {
+type ReminderSettings = Pick<
+  ReturnType<typeof useSettingsStore.getState>,
+  "courseReminder" | "examReminder" | "reminderMinutes"
+>;
+
+async function syncUpcomingLiveActivity(
+  settings: ReminderSettings = useSettingsStore.getState(),
+): Promise<void> {
   if (Platform.OS !== "ios") return;
 
   if (liveActivityTimer) {
@@ -188,7 +195,7 @@ async function syncUpcomingLiveActivity(): Promise<void> {
   await clearExpiredLiveActivities();
   if (AppState.currentState !== "active") return;
 
-  const { courseReminder, reminderMinutes } = useSettingsStore.getState();
+  const { courseReminder, reminderMinutes } = settings;
   const { courses, termStart } = useCourseStore.getState();
   if (!courseReminder || !termStart || courses.length === 0) {
     await cancel(LIVE_ACTIVITY_ID);
@@ -266,9 +273,60 @@ export function scheduleWeeklyReminders(): Promise<void> {
   return enqueueReminderTask("schedule-reminders", doScheduleWeeklyReminders);
 }
 
-async function doScheduleWeeklyReminders(): Promise<void> {
-  const { courseReminder, examReminder, reminderMinutes } =
-    useSettingsStore.getState();
+export type ReminderChange =
+  | { courseReminder: boolean }
+  | { examReminder: boolean }
+  | { reminderMinutes: number };
+
+export function updateReminderSettings(
+  change: ReminderChange,
+): Promise<void | "restoreFailed" | "backgroundFailed"> {
+  return reminderQueue(async () => {
+    const previous = useSettingsStore.getState();
+    const next = { ...previous, ...change };
+    if ("reminderMinutes" in change && !next.courseReminder) {
+      useSettingsStore.setState(change);
+      return;
+    }
+
+    try {
+      await doScheduleWeeklyReminders(next);
+    } catch (error) {
+      try {
+        await doScheduleWeeklyReminders(previous);
+      } catch (restoreError) {
+        reportError(error, {
+          module: "course-notification",
+          action: "settings",
+        });
+        reportError(restoreError, {
+          module: "course-notification",
+          action: "restore",
+        });
+        return "restoreFailed";
+      }
+      throw error;
+    }
+
+    useSettingsStore.setState(change);
+    try {
+      if (next.courseReminder || next.examReminder)
+        await registerBackgroundRefresh();
+      else await unregisterBackgroundRefresh();
+    } catch (error) {
+      reportError(error, {
+        module: "course-notification",
+        action: "background-refresh",
+      });
+      return "backgroundFailed";
+    }
+  });
+}
+
+async function doScheduleWeeklyReminders(
+  settings: ReminderSettings = useSettingsStore.getState(),
+): Promise<void> {
+  const { courseReminder, examReminder, reminderMinutes } = settings;
 
   try {
     // iOS 重排通知时保留当前实时活动
@@ -285,7 +343,7 @@ async function doScheduleWeeklyReminders(): Promise<void> {
       await scheduleExamReminders(scheduledIds, now);
     }
   } finally {
-    await syncUpcomingLiveActivity();
+    await syncUpcomingLiveActivity(settings);
   }
 }
 

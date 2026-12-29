@@ -23,6 +23,7 @@ import { IWUT_WEB_URL } from "@/constants/api";
 import { IS_DEV } from "@/constants/is-dev";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useHaptics } from "@/hooks/use-haptics";
+import { useReminderSettings } from "@/hooks/use-reminder-settings";
 import { useMarkRouteInteractive } from "@/hooks/use-mark-route-interactive";
 import { useT } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
@@ -30,11 +31,6 @@ import {
   deleteAppCalendar,
   syncCoursesToCalendar,
 } from "@/services/calendar-sync";
-import {
-  getCourseNotificationPermissionIssue,
-  registerBackgroundRefresh,
-  scheduleWeeklyReminders,
-} from "@/services/course-notification";
 import { type ImportType, useCourseStore } from "@/store/course";
 import { useOnboardingStore } from "@/store/onboarding";
 import { useSettingsStore } from "@/store/settings";
@@ -63,7 +59,6 @@ export default function OnboardingScreen() {
   const courseCount = useCourseStore((s) => s.courses.length);
   const completeOnboarding = useOnboardingStore((s) => s.complete);
   const courseReminder = useSettingsStore((s) => s.courseReminder);
-  const setCourseReminder = useSettingsStore((s) => s.setCourseReminder);
   const calendarSync = useSettingsStore((s) => s.calendarSync);
   const setCalendarSync = useSettingsStore((s) => s.setCalendarSync);
 
@@ -72,10 +67,11 @@ export default function OnboardingScreen() {
     getInitialStep(isBound, hasCourses, params.step),
   );
   const [acceptedLegal, setAcceptedLegal] = useState(false);
-  const [notificationBusy, setNotificationBusy] = useState(false);
   const [permissionIssue, setPermissionIssue] = useState<
     "calendar" | "notification" | "exact-alarm" | null
   >(null);
+  const { busy: notificationBusy, update: updateReminder } =
+    useReminderSettings(setPermissionIssue);
   const [calendarBusy, setCalendarBusy] = useState(false);
   const finishStarted = useRef(false);
 
@@ -100,31 +96,6 @@ export default function OnboardingScreen() {
       pathname: "/browser/course",
       params: { type },
     });
-  };
-
-  const handleReminderToggle = async (value: boolean) => {
-    setNotificationBusy(true);
-    try {
-      if (value) {
-        const issue = await getCourseNotificationPermissionIssue();
-        if (issue) {
-          setPermissionIssue(issue);
-          return;
-        }
-      }
-
-      setCourseReminder(value);
-      await scheduleWeeklyReminders();
-      if (value) await registerBackgroundRefresh();
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: t("notif.scheduleFailed"),
-        position: "bottom",
-      });
-    } finally {
-      setNotificationBusy(false);
-    }
   };
 
   const handleCalendarToggle = async (value: boolean) => {
@@ -235,7 +206,7 @@ export default function OnboardingScreen() {
         onCalendarToggle={handleCalendarToggle}
         onFinish={finish}
         onImport={handleImport}
-        onReminderToggle={handleReminderToggle}
+        onReminderToggle={(value) => updateReminder({ courseReminder: value })}
       />
       <PermissionSettingsSheet
         target={permissionIssue}
