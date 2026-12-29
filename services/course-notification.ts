@@ -28,9 +28,12 @@ import { useUserBindStore } from "@/store/user-bind";
 const CHANNEL_ID = "course_reminder";
 const EXAM_CHANNEL_ID = "exam_reminder";
 const BACKGROUND_TASK_NAME = "course-reminder-refresh";
+const BACKGROUND_RETRY_INTERVAL_MS = 60_000;
 const SCHEDULE_WEEKS = 2;
 const LIVE_ACTIVITY_ID = 9999;
 const reminderQueue = createTaskQueue();
+const backgroundRefreshQueue = createTaskQueue();
+let backgroundRetryAt: number | null = null;
 let liveActivityTimer: ReturnType<typeof setTimeout> | null = null;
 
 function enqueueReminderTask(
@@ -141,22 +144,37 @@ TaskManager.defineTask(BACKGROUND_TASK_NAME, async () => {
   }
 });
 
-export async function registerBackgroundRefresh(): Promise<void> {
-  const isRegistered =
-    await TaskManager.isTaskRegisteredAsync(BACKGROUND_TASK_NAME);
-  if (isRegistered) return;
+export function syncBackgroundRefresh(options?: { retryOnly?: boolean }) {
+  return backgroundRefreshQueue(async () => {
+    if (
+      options?.retryOnly &&
+      (backgroundRetryAt === null || Date.now() < backgroundRetryAt)
+    ) {
+      return;
+    }
 
-  await BackgroundTask.registerTaskAsync(BACKGROUND_TASK_NAME, {
-    minimumInterval: 60 * 6,
+    const { courseReminder, examReminder } = useSettingsStore.getState();
+    const enabled = courseReminder || examReminder;
+    try {
+      const registered =
+        await TaskManager.isTaskRegisteredAsync(BACKGROUND_TASK_NAME);
+      if (enabled && !registered) {
+        await BackgroundTask.registerTaskAsync(BACKGROUND_TASK_NAME, {
+          minimumInterval: 60 * 6,
+        });
+      } else if (!enabled && registered) {
+        await BackgroundTask.unregisterTaskAsync(BACKGROUND_TASK_NAME);
+      }
+      backgroundRetryAt = null;
+    } catch (error) {
+      backgroundRetryAt = Date.now() + BACKGROUND_RETRY_INTERVAL_MS;
+      reportError(error, {
+        module: "course-notification",
+        action: "background-refresh",
+      });
+      return "backgroundFailed" as const;
+    }
   });
-}
-
-export async function unregisterBackgroundRefresh(): Promise<void> {
-  const isRegistered =
-    await TaskManager.isTaskRegisteredAsync(BACKGROUND_TASK_NAME);
-  if (!isRegistered) return;
-
-  await BackgroundTask.unregisterTaskAsync(BACKGROUND_TASK_NAME);
 }
 
 async function initNotificationChannel(): Promise<void> {
@@ -310,17 +328,7 @@ export function updateReminderSettings(
     }
 
     useSettingsStore.setState(change);
-    try {
-      if (next.courseReminder || next.examReminder)
-        await registerBackgroundRefresh();
-      else await unregisterBackgroundRefresh();
-    } catch (error) {
-      reportError(error, {
-        module: "course-notification",
-        action: "background-refresh",
-      });
-      return "backgroundFailed";
-    }
+    return syncBackgroundRefresh();
   });
 }
 

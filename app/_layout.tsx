@@ -93,10 +93,9 @@ import {
 } from "@/services/calendar-sync";
 import { syncCourseDnd } from "@/services/course-dnd";
 import {
-  registerBackgroundRefresh,
   scheduleWeeklyReminders,
   showUpcomingLiveActivity,
-  unregisterBackgroundRefresh,
+  syncBackgroundRefresh,
 } from "@/services/course-notification";
 import { syncWidgetData } from "@/services/widget-sync";
 import { useAnnouncementStore } from "@/store/announcements";
@@ -225,12 +224,7 @@ function RootLayout() {
 
   useEffect(() => {
     scheduleWeeklyReminders().catch(() => {});
-    const { courseReminder, examReminder } = useSettingsStore.getState();
-    if (courseReminder || examReminder) {
-      registerBackgroundRefresh().catch(() => {});
-    } else {
-      unregisterBackgroundRefresh().catch(() => {});
-    }
+    void syncBackgroundRefresh();
   }, []);
 
   useEffect(() => {
@@ -274,6 +268,7 @@ function RootLayout() {
       const resumed = previousState !== "active" && state === "active";
       previousState = state;
       if (!resumed) return;
+      void syncBackgroundRefresh({ retryOnly: true });
       if (Platform.OS === "ios") {
         showUpcomingLiveActivity().catch(() => {});
       }
