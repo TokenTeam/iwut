@@ -164,14 +164,24 @@ class NotificationModule : Module() {
     }
 
     @JS
-    suspend fun cancelCountdownsAfter(channelId: String, cutoffMs: Double): Unit = withContext(serialIo) {
+    suspend fun cancelStaleCountdowns(
+        channelId: String,
+        cutoffMs: Double,
+        courseIds: List<Int>,
+    ): Unit = withContext(serialIo) {
+        val context = requireNotNull(androidContextOrNull)
         val manager = requireNotNull(notificationManager)
+        val validIds = courseIds.toHashSet()
+        val now = System.currentTimeMillis()
         for (active in manager.activeNotifications) {
             val notification = active.notification
             if (active.tag != null || notification.category != NotificationCompat.CATEGORY_EVENT) continue
             if (!notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) continue
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.channelId != channelId) continue
-            if (notification.`when` > cutoffMs.toLong()) manager.cancel(active.id)
+            val target = notification.`when`
+            if (active.id in validIds && target > now && target <= cutoffMs.toLong()) continue
+            manager.cancel(active.id)
+            cancelScheduledAlarm(context, active.id, CountdownReceiver.ACTION_DISMISS)
         }
     }
 
@@ -188,9 +198,13 @@ class NotificationModule : Module() {
         cancelAllScheduledAlarms(context)
     }
 
-    private fun cancelScheduledAlarm(context: Context, id: Int) {
+    private fun cancelScheduledAlarm(
+        context: Context,
+        id: Int,
+        alarmAction: String = CountdownReceiver.ACTION_SHOW_COUNTDOWN,
+    ) {
         val intent = Intent(context, CountdownReceiver::class.java).apply {
-            action = CountdownReceiver.ACTION_SHOW_COUNTDOWN
+            action = alarmAction
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context, id, intent,

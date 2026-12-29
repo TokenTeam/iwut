@@ -411,6 +411,8 @@
     "syncGroup": "Sync",
     "syncCalendar": "Sync to calendar",
     "syncedToast": "Synced to calendar",
+    "syncPartial": "Calendar sync partially completed",
+    "cleanupPending": "Some old events may appear twice until the app retries cleanup.",
     "syncedSub": "{n} class entries written",
     "syncedPartialSub": "{n} class entries written, {m} failed",
     "syncFailed": "Sync failed",
@@ -737,6 +739,8 @@
     "teacherNotes": "Teacher: {teacher}",
     "errNoPermission": "Calendar permission not granted",
     "errNoData": "No course data or term start date",
+    "errInvalidSchedule": "Check the term start date and class times.",
+    "errCleanup": "Some events could not be removed. Check calendar permissions and try again.",
     "errWriteFail": "Failed to write events",
     "errUnknown": "Unknown error"
   }

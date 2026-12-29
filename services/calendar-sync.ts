@@ -1,17 +1,14 @@
 import {
+  Calendar,
   CalendarAccessLevel,
-  createCalendar,
+  CalendarEvent,
   EntityTypes,
-  type ExpoCalendar,
-  ExpoCalendarEvent,
   Frequency,
-  getCalendars,
-  getDefaultCalendarSync,
-  requestCalendarPermissions,
   SourceType,
-} from "expo-calendar/next";
+} from "expo-calendar";
 import { Platform } from "react-native";
 
+import { isCourse, isTermStart } from "@/lib/course-validation";
 import { getTermClassTimeMs } from "@/lib/date";
 import { t } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
@@ -100,11 +97,11 @@ const APP_ACCOUNT_NAME = "iwut.tokenteam.dev";
 const CALENDAR_INTERNAL_NAME = "iwut_schedule";
 
 export async function requestCalendarPermission(): Promise<boolean> {
-  const { status } = await requestCalendarPermissions();
+  const { status } = await Calendar.requestPermissions();
   return status === "granted";
 }
 
-function isAppCalendar(calendar: ExpoCalendar): boolean {
+function isAppCalendar(calendar: Calendar): boolean {
   if (Platform.OS === "android") {
     return (
       calendar.name === CALENDAR_INTERNAL_NAME ||
@@ -114,12 +111,12 @@ function isAppCalendar(calendar: ExpoCalendar): boolean {
   return getStoredCalendarIds().includes(calendar.id);
 }
 
-async function findAppCalendars(): Promise<ExpoCalendar[]> {
-  const calendars = await getCalendars(EntityTypes.EVENT);
+async function findAppCalendars(): Promise<Calendar[]> {
+  const calendars = await Calendar.getAll(EntityTypes.EVENT);
   return calendars.filter(isAppCalendar);
 }
 
-async function deleteCalendarSafe(calendar: ExpoCalendar): Promise<boolean> {
+async function deleteCalendarSafe(calendar: Calendar): Promise<boolean> {
   try {
     await calendar.delete();
     return true;
@@ -128,7 +125,7 @@ async function deleteCalendarSafe(calendar: ExpoCalendar): Promise<boolean> {
   }
 }
 
-async function deleteCalendars(calendars: ExpoCalendar[]): Promise<string[]> {
+async function deleteCalendars(calendars: Calendar[]): Promise<string[]> {
   const results = await Promise.all(
     calendars.map(async (calendar) => ({
       id: calendar.id,
@@ -138,11 +135,11 @@ async function deleteCalendars(calendars: ExpoCalendar[]): Promise<string[]> {
   return results.filter((result) => !result.deleted).map((result) => result.id);
 }
 
-async function createAppCalendar(): Promise<ExpoCalendar> {
+async function createAppCalendar(): Promise<Calendar> {
   const title = t("calSync.title");
   if (Platform.OS === "ios") {
-    const defaultCalendar = getDefaultCalendarSync();
-    return createCalendar({
+    const defaultCalendar = Calendar.getDefaultSync();
+    return Calendar.create({
       title,
       color: CALENDAR_COLOR,
       entityType: EntityTypes.EVENT,
@@ -154,7 +151,7 @@ async function createAppCalendar(): Promise<ExpoCalendar> {
     });
   }
 
-  return createCalendar({
+  return Calendar.create({
     title,
     name: CALENDAR_INTERNAL_NAME,
     color: CALENDAR_COLOR,
@@ -199,7 +196,7 @@ export interface CalendarInfo {
   accountName: string;
 }
 
-function toCalendarInfo(calendar: ExpoCalendar): CalendarInfo {
+function toCalendarInfo(calendar: Calendar): CalendarInfo {
   return {
     id: calendar.id,
     title: calendar.title || "—",
@@ -211,7 +208,7 @@ function toCalendarInfo(calendar: ExpoCalendar): CalendarInfo {
 export const APP_LOCAL_CALENDAR_ID = "__iwut_local__";
 
 export async function getWritableCalendars(): Promise<CalendarInfo[]> {
-  const calendars = await getCalendars(EntityTypes.EVENT);
+  const calendars = await Calendar.getAll(EntityTypes.EVENT);
   return calendars
     .filter(
       (calendar) => !isAppCalendar(calendar) && calendar.allowsModifications,
@@ -220,13 +217,61 @@ export async function getWritableCalendars(): Promise<CalendarInfo[]> {
 }
 
 const calendarQueue = createTaskQueue();
+const RETRY_INTERVAL_MS = 60_000;
+const RETRY_KEY = "calendar-sync.pending";
+let queuedRefresh: Promise<void> | null = null;
+
+interface Cleanup {
+  calendars: string[];
+  events: string[];
+}
 
 interface SyncResult {
   permissionDenied?: boolean;
   success: boolean;
   count: number;
   failed: number;
+  cleanup?: Cleanup;
+  failedTargets?: string[];
   error?: string;
+}
+
+export function getCalendarSyncMessage(result: SyncResult) {
+  const partial = result.failed > 0 || !!result.cleanup;
+  return {
+    type: partial ? "info" : "success",
+    text1: partial
+      ? t("calendarSet.syncPartial")
+      : t("calendarSet.syncedToast"),
+    text2: result.cleanup
+      ? t("calendarSet.cleanupPending")
+      : result.failed > 0
+        ? t("calendarSet.syncedPartialSub", {
+            n: result.count,
+            m: result.failed,
+          })
+        : t("calendarSet.syncedSub", { n: result.count }),
+  };
+}
+
+function setRetry(targets: string[], cleanup?: Cleanup) {
+  if (!targets.length && !cleanup) {
+    getMMKV().remove(RETRY_KEY);
+    return;
+  }
+  getMMKV().set(
+    RETRY_KEY,
+    JSON.stringify({
+      targets,
+      calendars: cleanup?.calendars ?? [],
+      events: cleanup?.events ?? [],
+      failedAt: Date.now(),
+    }),
+  );
+}
+
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === "string");
 }
 
 export function syncCoursesToCalendar(
@@ -235,32 +280,95 @@ export function syncCoursesToCalendar(
   const ids = targetCalendarIds?.length
     ? [...new Set(targetCalendarIds)]
     : [APP_LOCAL_CALENDAR_ID];
-  return calendarQueue(() => syncCalendarTargets(ids));
+  return calendarQueue(async () => {
+    const result = await syncCalendarTargets(ids, true);
+    if (result.success) {
+      useSettingsStore.getState().setSyncedCalendarIds(ids);
+      setRetry(result.failedTargets ?? [], result.cleanup);
+    }
+    return result;
+  });
 }
 
 export function refreshSyncedCalendar(): Promise<void> {
+  if (queuedRefresh) return queuedRefresh;
+  queuedRefresh = calendarQueue(async () => {
+    queuedRefresh = null;
+    await refreshCalendar();
+  });
+  return queuedRefresh;
+}
+
+async function refreshCalendar(retryTargets?: string[]) {
+  const { calendarSync, syncedCalendarIds } = useSettingsStore.getState();
+  if (!calendarSync) return;
+  const selected = syncedCalendarIds.length
+    ? syncedCalendarIds
+    : [APP_LOCAL_CALENDAR_ID];
+  const ids = retryTargets
+    ? selected.filter((id) => retryTargets.includes(id))
+    : selected;
+  if (!ids.length) {
+    setRetry([]);
+    return;
+  }
+  if (!useCourseStore.getState().courses.length) {
+    const result = await doRemoveSyncedCalendarData(true);
+    setRetry(result.success ? [] : selected);
+    return;
+  }
+  const result = await syncCalendarTargets(ids, false);
+  setRetry(result.success ? (result.failedTargets ?? []) : ids, result.cleanup);
+}
+
+export function retryCalendarSync(): Promise<void> {
   return calendarQueue(async () => {
     if (!useSettingsStore.getState().calendarSync) return;
-    const { courses, termStart } = useCourseStore.getState();
-    if (!termStart || courses.length === 0) {
-      await doRemoveSyncedCalendarData(true);
-    } else {
-      await syncCalendarTargets();
+    const raw = getMMKV().getString(RETRY_KEY);
+    if (!raw) return;
+    let task: unknown;
+    try {
+      task = JSON.parse(raw);
+    } catch {
+      setRetry([]);
+      return;
     }
+    if (
+      !task ||
+      typeof task !== "object" ||
+      !("targets" in task) ||
+      !isIdList(task.targets) ||
+      !("calendars" in task) ||
+      !isIdList(task.calendars) ||
+      !("events" in task) ||
+      !isIdList(task.events) ||
+      !("failedAt" in task) ||
+      typeof task.failedAt !== "number"
+    ) {
+      setRetry([]);
+      return;
+    }
+    const elapsed = Date.now() - task.failedAt;
+    if (elapsed >= 0 && elapsed < RETRY_INTERVAL_MS) return;
+    if (task.calendars.length || task.events.length) {
+      const cleanup = { calendars: task.calendars, events: task.events };
+      const result = await doRemoveSyncedCalendarData(true, cleanup);
+      if (!result.success) {
+        setRetry(task.targets, cleanup);
+        return;
+      }
+    }
+    if (task.targets.length) await refreshCalendar(task.targets);
+    else setRetry([]);
   });
 }
 
 async function syncCalendarTargets(
-  selectedIds?: string[],
+  ids: string[],
+  manual: boolean,
 ): Promise<SyncResult> {
   try {
-    const result = await doSyncCoursesToCalendar(
-      selectedIds ?? useSettingsStore.getState().syncedCalendarIds,
-    );
-    if (result.success && selectedIds) {
-      useSettingsStore.getState().setSyncedCalendarIds(selectedIds);
-    }
-    return result;
+    return await doSyncCoursesToCalendar(ids, manual);
   } catch (error) {
     reportError(error, {
       module: "calendar-sync",
@@ -279,6 +387,7 @@ async function syncCalendarTargets(
 
 async function doSyncCoursesToCalendar(
   targetCalendarIds: string[],
+  manual: boolean,
 ): Promise<SyncResult> {
   const { courses, termStart } = useCourseStore.getState();
   if (!termStart || courses.length === 0) {
@@ -290,7 +399,28 @@ async function doSyncCoursesToCalendar(
     };
   }
 
-  const hasPermission = await requestCalendarPermission();
+  const { reminderMinutes } = useSettingsStore.getState();
+  const courseEvents: { course: Course; event: EventInput }[] = [];
+  if (isTermStart(termStart)) {
+    for (const course of courses) {
+      if (!isCourse(course)) break;
+      const event = createEventForCourse(course, termStart, -reminderMinutes);
+      if (!event) break;
+      courseEvents.push({ course, event });
+    }
+  }
+  if (courseEvents.length !== courses.length) {
+    return {
+      success: false,
+      count: 0,
+      failed: courses.length,
+      error: t("calSync.errInvalidSchedule"),
+    };
+  }
+
+  const hasPermission = manual
+    ? await requestCalendarPermission()
+    : (await Calendar.getPermissions()).granted;
   if (!hasPermission) {
     return {
       success: false,
@@ -301,38 +431,26 @@ async function doSyncCoursesToCalendar(
     };
   }
 
-  const reminderMinutes = useSettingsStore.getState().reminderMinutes;
-  // 用负偏移表示在事件开始前提醒
-  const reminderOffset = -reminderMinutes;
-
+  const selectedIds = manual
+    ? targetCalendarIds
+    : useSettingsStore.getState().syncedCalendarIds;
   const requestedIds = new Set(targetCalendarIds);
   const useLocalCalendar =
     requestedIds.size === 0 || requestedIds.has(APP_LOCAL_CALENDAR_ID);
   requestedIds.delete(APP_LOCAL_CALENDAR_ID);
 
-  const calendars = await getCalendars(EntityTypes.EVENT);
+  const calendars = await Calendar.getAll(EntityTypes.EVENT);
   const staleAppCalendars = calendars.filter(isAppCalendar);
   const oldAppCalendarIds = getStoredCalendarIds();
   const oldExternalEventIds = getStoredEventIds();
 
-  const targets: ExpoCalendar[] = [];
-  let newAppCalendar: ExpoCalendar | null = null;
-  let unresolvedTargetCount = 0;
-
-  if (requestedIds.size > 0) {
-    const resolvedExternalIds = new Set<string>();
-    for (const calendar of calendars) {
-      if (
-        requestedIds.has(calendar.id) &&
-        calendar.allowsModifications &&
-        !isAppCalendar(calendar)
-      ) {
-        targets.push(calendar);
-        resolvedExternalIds.add(calendar.id);
-      }
-    }
-    unresolvedTargetCount += requestedIds.size - resolvedExternalIds.size;
-  }
+  const targets = calendars.filter(
+    (calendar) =>
+      requestedIds.has(calendar.id) &&
+      calendar.allowsModifications &&
+      !isAppCalendar(calendar),
+  );
+  let newAppCalendar: Calendar | null = null;
 
   if (useLocalCalendar) {
     try {
@@ -345,7 +463,6 @@ async function doSyncCoursesToCalendar(
       }
     } catch (error) {
       reportError(error, { module: "calendar-sync", platform: Platform.OS });
-      unresolvedTargetCount++;
       if (targets.length === 0) {
         return {
           success: false,
@@ -367,36 +484,19 @@ async function doSyncCoursesToCalendar(
     };
   }
 
-  const courseEvents = courses.flatMap((course) => {
-    const event = createEventForCourse(course, termStart, reminderOffset);
-    return event ? [{ course, event }] : [];
-  });
-  if (courseEvents.length === 0) {
-    if (newAppCalendar) await deleteCalendarSafe(newAppCalendar);
-    return {
-      success: false,
-      count: 0,
-      failed: 0,
-      error: t("calSync.errWriteFail"),
-    };
-  }
-
   const writeResults: {
-    calendar: ExpoCalendar;
+    calendar: Calendar;
     createdIds: string[];
-    createdCount: number;
     complete: boolean;
   }[] = [];
   let reported = false;
 
   for (const calendar of targets) {
     const createdIds: string[] = [];
-    let createdCount = 0;
     let writeFailed = false;
     for (const { course, event } of courseEvents) {
       try {
         const created = await calendar.createEvent(event);
-        createdCount++;
         if (calendar !== newAppCalendar) createdIds.push(created.id);
       } catch (error) {
         writeFailed = true;
@@ -415,22 +515,22 @@ async function doSyncCoursesToCalendar(
             platformVersion: String(Platform.Version),
           });
         }
+        break;
       }
     }
-    writeResults.push({
-      calendar,
-      createdIds,
-      createdCount,
-      complete: !writeFailed && createdCount === courseEvents.length,
-    });
+    writeResults.push({ calendar, createdIds, complete: !writeFailed });
   }
 
   const completedResults = writeResults.filter((result) => result.complete);
-  const count = completedResults.length * courseEvents.length;
-  const failed =
-    (unresolvedTargetCount + writeResults.length - completedResults.length) *
-    courseEvents.length;
+  const completedIds = new Set(
+    completedResults.map(({ calendar }) =>
+      calendar === newAppCalendar ? APP_LOCAL_CALENDAR_ID : calendar.id,
+    ),
+  );
+  const failedTargets = targetCalendarIds.filter((id) => !completedIds.has(id));
+  const count = completedIds.size * courseEvents.length;
 
+  const cleanup: Cleanup = { calendars: [], events: [] };
   const nextExternalEventIds: StoredEventIds = {};
   const externalResults = writeResults.filter(
     (result) => result.calendar !== newAppCalendar,
@@ -438,17 +538,14 @@ async function doSyncCoursesToCalendar(
 
   for (const result of externalResults) {
     const oldIds = oldExternalEventIds[result.calendar.id] ?? [];
-    if (result.complete) {
-      nextExternalEventIds[result.calendar.id] = [
-        ...(await deleteEventIds(oldIds)),
-        ...result.createdIds,
-      ];
-    } else {
-      nextExternalEventIds[result.calendar.id] = [
-        ...oldIds,
-        ...(await deleteEventIds(result.createdIds)),
-      ];
-    }
+    const remaining = await deleteEventIds(
+      result.complete ? oldIds : result.createdIds,
+    );
+    cleanup.events.push(...remaining);
+    nextExternalEventIds[result.calendar.id] = [
+      ...(result.complete ? result.createdIds : oldIds),
+      ...remaining,
+    ];
   }
 
   const allExternalTargetsComplete =
@@ -457,10 +554,11 @@ async function doSyncCoursesToCalendar(
   for (const [calendarId, ids] of Object.entries(oldExternalEventIds)) {
     if (Object.hasOwn(nextExternalEventIds, calendarId)) continue;
     const canDelete =
-      !requestedIds.has(calendarId) &&
+      !selectedIds.includes(calendarId) &&
       completedResults.length > 0 &&
       (calendarId !== LEGACY_EVENT_IDS_KEY || allExternalTargetsComplete);
     const remainingIds = canDelete ? await deleteEventIds(ids) : ids;
+    if (canDelete) cleanup.events.push(...remainingIds);
     if (remainingIds.length > 0) {
       nextExternalEventIds[calendarId] = remainingIds;
     }
@@ -473,34 +571,39 @@ async function doSyncCoursesToCalendar(
   const staleAppCalendarIds = staleAppCalendars.map((calendar) => calendar.id);
   if (localResult?.complete && newAppCalendar) {
     const failedOldCalendarIds = await deleteCalendars(staleAppCalendars);
+    cleanup.calendars = failedOldCalendarIds;
     setStoredCalendarIds([...failedOldCalendarIds, newAppCalendar.id]);
   } else if (useLocalCalendar) {
     const rollbackFailed =
       newAppCalendar && !(await deleteCalendarSafe(newAppCalendar))
         ? [newAppCalendar.id]
         : [];
+    cleanup.calendars = rollbackFailed;
     setStoredCalendarIds([
       ...oldAppCalendarIds,
       ...staleAppCalendarIds,
       ...rollbackFailed,
     ]);
-  } else if (completedResults.length > 0) {
-    setStoredCalendarIds(await deleteCalendars(staleAppCalendars));
+  } else if (
+    completedResults.length > 0 &&
+    !selectedIds.includes(APP_LOCAL_CALENDAR_ID)
+  ) {
+    cleanup.calendars = await deleteCalendars(staleAppCalendars);
+    setStoredCalendarIds(cleanup.calendars);
   }
 
-  if (count === 0) {
-    return {
-      success: false,
-      count: 0,
-      failed,
-      error: t("calSync.errWriteFail"),
-    };
-  }
-
-  return { success: true, count, failed };
+  return {
+    success: count > 0,
+    error: count === 0 ? t("calSync.errWriteFail") : undefined,
+    count,
+    failed: failedTargets.length * courseEvents.length,
+    failedTargets,
+    cleanup:
+      cleanup.calendars.length || cleanup.events.length ? cleanup : undefined,
+  };
 }
 
-type EventInput = Omit<Partial<ExpoCalendarEvent>, "id" | "organizer">;
+type EventInput = Parameters<Calendar["createEvent"]>[0];
 
 function createEventForCourse(
   course: Course,
@@ -555,17 +658,17 @@ function createEventForCourse(
 async function deleteEventIds(ids: string[]): Promise<string[]> {
   const failedIds: string[] = [];
   for (const id of ids) {
-    let event: ExpoCalendarEvent;
+    let event: CalendarEvent;
     try {
-      event = await ExpoCalendarEvent.get(id);
+      event = await CalendarEvent.get(id);
     } catch (error) {
       if (!isEventNotFoundError(error)) failedIds.push(id);
       continue;
     }
     try {
       await event.delete();
-    } catch {
-      failedIds.push(id);
+    } catch (error) {
+      if (!isEventNotFoundError(error)) failedIds.push(id);
     }
   }
   return failedIds;
@@ -588,9 +691,12 @@ interface RemoveSyncResult {
 
 async function doRemoveSyncedCalendarData(
   preserveTargets: boolean,
+  cleanup?: Cleanup,
 ): Promise<RemoveSyncResult> {
   try {
-    const hasPermission = await requestCalendarPermission();
+    const hasPermission = preserveTargets
+      ? (await Calendar.getPermissions()).granted
+      : await requestCalendarPermission();
     if (!hasPermission) {
       return {
         success: false,
@@ -600,24 +706,38 @@ async function doRemoveSyncedCalendarData(
     }
 
     const appCalendars = await findAppCalendars();
-    const failedAppCalendarIds = await deleteCalendars(appCalendars);
-    setStoredCalendarIds(failedAppCalendarIds);
+    const toDelete = cleanup
+      ? appCalendars.filter((calendar) =>
+          cleanup.calendars.includes(calendar.id),
+        )
+      : appCalendars;
+    const failedAppCalendarIds = await deleteCalendars(toDelete);
+    const retained = cleanup
+      ? getStoredCalendarIds().filter((id) => !cleanup.calendars.includes(id))
+      : [];
+    setStoredCalendarIds([...retained, ...failedAppCalendarIds]);
 
-    const failedEventIds: StoredEventIds = {};
+    const pendingEvents = cleanup && new Set(cleanup.events);
+    const remaining: StoredEventIds = {};
+    let failed = failedAppCalendarIds.length > 0;
     for (const [calendarId, ids] of Object.entries(getStoredEventIds())) {
-      const remainingIds = await deleteEventIds(ids);
-      if (remainingIds.length > 0) failedEventIds[calendarId] = remainingIds;
+      const targets = pendingEvents
+        ? ids.filter((id) => pendingEvents.has(id))
+        : ids;
+      const failedIds = await deleteEventIds(targets);
+      if (failedIds.length) failed = true;
+      const keep = pendingEvents
+        ? ids.filter((id) => !pendingEvents.has(id))
+        : [];
+      remaining[calendarId] = [...keep, ...failedIds];
     }
-    setStoredEventIds(failedEventIds);
+    setStoredEventIds(remaining);
 
-    if (
-      failedAppCalendarIds.length > 0 ||
-      Object.keys(failedEventIds).length > 0
-    ) {
-      return { success: false, error: t("calSync.errWriteFail") };
+    if (failed) return { success: false, error: t("calSync.errCleanup") };
+    if (!preserveTargets) {
+      useSettingsStore.getState().setSyncedCalendarIds([]);
+      setRetry([]);
     }
-
-    if (!preserveTargets) useSettingsStore.getState().setSyncedCalendarIds([]);
     return { success: true };
   } catch (error) {
     reportError(error, {

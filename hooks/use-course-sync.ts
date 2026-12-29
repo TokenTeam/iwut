@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 
 import { cleanExpiredExports } from "@/lib/sharing";
-import { refreshSyncedCalendar } from "@/services/calendar-sync";
+import {
+  refreshSyncedCalendar,
+  retryCalendarSync,
+} from "@/services/calendar-sync";
 import {
   scheduleWeeklyReminders,
   syncBackgroundRefresh,
@@ -9,6 +12,7 @@ import {
 import { syncWidgetData } from "@/services/widget-sync";
 import { useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
+import { useSettingsStore } from "@/store/settings";
 
 const SYNC_DELAY_MS = 400;
 
@@ -30,6 +34,7 @@ export function useCourseSync(ready: boolean) {
   useEffect(() => {
     scheduleWeeklyReminders().catch(() => {});
     void syncBackgroundRefresh();
+    void retryCalendarSync().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -46,6 +51,18 @@ export function useCourseSync(ready: boolean) {
     };
 
     let courseTimer: ReturnType<typeof setTimeout> | null = null;
+    let widgetPending = false;
+    const refreshCourseData = () => {
+      if (courseTimer) clearTimeout(courseTimer);
+      courseTimer = setTimeout(() => {
+        courseTimer = null;
+        if (widgetPending) {
+          widgetPending = false;
+          void syncWidgetData();
+        }
+        void refreshSyncedCalendar().catch(() => {});
+      }, SYNC_DELAY_MS);
+    };
     const unsubCourse = useCourseStore.subscribe((state, prev) => {
       if (
         state.courses !== prev.courses ||
@@ -53,12 +70,16 @@ export function useCourseSync(ready: boolean) {
       ) {
         refreshReminders("course");
         widgetChanged.current = true;
-        if (courseTimer) clearTimeout(courseTimer);
-        courseTimer = setTimeout(() => {
-          courseTimer = null;
-          void syncWidgetData();
-          void refreshSyncedCalendar().catch(() => {});
-        }, SYNC_DELAY_MS);
+        widgetPending = true;
+        refreshCourseData();
+      }
+    });
+    const unsubSettings = useSettingsStore.subscribe((state, prev) => {
+      if (
+        state.calendarSync &&
+        state.reminderMinutes !== prev.reminderMinutes
+      ) {
+        refreshCourseData();
       }
     });
     const unsubExam = useExamStore.subscribe((state, prev) => {
@@ -68,6 +89,7 @@ export function useCourseSync(ready: boolean) {
       if (reminderTimer) clearTimeout(reminderTimer);
       if (courseTimer) clearTimeout(courseTimer);
       unsubCourse();
+      unsubSettings();
       unsubExam();
     };
   }, []);

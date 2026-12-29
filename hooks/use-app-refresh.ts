@@ -3,6 +3,7 @@ import { AppState, Platform } from "react-native";
 
 import { refreshSystemLocale } from "@/lib/i18n";
 import { logger } from "@/lib/logger";
+import { retryCalendarSync } from "@/services/calendar-sync";
 import {
   showUpcomingLiveActivity,
   syncBackgroundRefresh,
@@ -27,6 +28,7 @@ export function useAppRefresh(released: boolean) {
       previousState = state;
       if (!resumed) return;
       void syncBackgroundRefresh({ retryOnly: true });
+      void retryCalendarSync().catch(() => {});
       void syncWidgetData("retry");
       if (Platform.OS === "ios") {
         showUpcomingLiveActivity().catch(() => {});

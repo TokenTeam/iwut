@@ -411,6 +411,8 @@
     "syncGroup": "同步",
     "syncCalendar": "同步到日历",
     "syncedToast": "已同步到日历",
+    "syncPartial": "日历同步未全部完成",
+    "cleanupPending": "部分旧日程未能清除，可能暂时重复，应用将自动重试",
     "syncedSub": "共写入 {n} 条课程数据",
     "syncedPartialSub": "已写入 {n} 条课程数据，{m} 条写入失败",
     "syncFailed": "同步失败",
@@ -737,6 +739,8 @@
     "teacherNotes": "教师: {teacher}",
     "errNoPermission": "没有日历访问权限",
     "errNoData": "没有课程数据或学期开始时间",
+    "errInvalidSchedule": "请检查学期开始日期和课程时间",
+    "errCleanup": "部分日程未能移除，请检查日历权限后重试",
     "errWriteFail": "事件写入失败",
     "errUnknown": "未知错误"
   }

@@ -29,6 +29,7 @@ import { useT } from "@/lib/i18n";
 import { reportError } from "@/lib/report";
 import {
   deleteAppCalendar,
+  getCalendarSyncMessage,
   syncCoursesToCalendar,
 } from "@/services/calendar-sync";
 import { type ImportType, useCourseStore } from "@/store/course";
@@ -132,15 +133,7 @@ export default function OnboardingScreen() {
     setCalendarBusy(false);
     if (result.success) {
       Toast.show({
-        type: result.failed > 0 ? "info" : "success",
-        text1: t("calendarSet.syncedToast"),
-        text2:
-          result.failed > 0
-            ? t("calendarSet.syncedPartialSub", {
-                n: result.count,
-                m: result.failed,
-              })
-            : t("calendarSet.syncedSub", { n: result.count }),
+        ...getCalendarSyncMessage(result),
         position: "bottom",
       });
     } else if (result.permissionDenied) {

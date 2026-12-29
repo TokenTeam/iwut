@@ -8,8 +8,8 @@ import { reportError } from "@/lib/report";
 import { createTaskQueue } from "@/lib/task-queue";
 import {
   cancel,
-  cancelCountdownsAfter,
   cancelScheduled,
+  cancelStaleCountdowns,
   clearExpiredLiveActivities,
   createChannel,
   getCourseDndStatus,
@@ -354,12 +354,15 @@ async function doScheduleWeeklyReminders(
 
   const scheduledIds = new Set<number>();
   const now = Date.now();
-  await cancelCountdownsAfter?.(
-    CHANNEL_ID,
-    courseReminder ? now + reminderMinutes * 60_000 : 0,
-  );
   if (courseReminder) {
     await scheduleCourseReminders(scheduledIds, reminderMinutes, now);
+  }
+  if (Platform.OS === "android") {
+    await cancelStaleCountdowns(
+      CHANNEL_ID,
+      courseReminder ? Date.now() + reminderMinutes * 60_000 : 0,
+      scheduledIds,
+    );
   }
   if (examReminder) {
     await scheduleExamReminders(scheduledIds, now);
