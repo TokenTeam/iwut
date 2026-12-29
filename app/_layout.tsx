@@ -283,19 +283,30 @@ function RootLayout() {
   }, [released]);
 
   useEffect(() => {
-    // 合并短时间内的课程变更后同步
+    let reminderTimer: ReturnType<typeof setTimeout> | null = null;
+    let changes = { course: false, exam: false };
+    const refreshReminders = (source: keyof typeof changes) => {
+      changes[source] = true;
+      if (reminderTimer) clearTimeout(reminderTimer);
+      reminderTimer = setTimeout(() => {
+        reminderTimer = null;
+        void scheduleWeeklyReminders(changes).catch(() => {});
+        changes = { course: false, exam: false };
+      }, 400);
+    };
+
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const unsub = useCourseStore.subscribe((state, prev) => {
       if (
         state.courses !== prev.courses ||
         state.termStart !== prev.termStart
       ) {
+        refreshReminders("course");
         widgetChanged.current = true;
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           debounceTimer = null;
           syncWidgetData().catch(() => {});
-          scheduleWeeklyReminders().catch(() => {});
           if (useSettingsStore.getState().calendarSync) {
             const ids = useSettingsStore.getState().syncedCalendarIds;
             if (!state.termStart || state.courses.length === 0) {
@@ -309,13 +320,11 @@ function RootLayout() {
         }, 400);
       }
     });
-    // 考试数据变化后重新安排本地提醒
     const unsubExam = useExamStore.subscribe((state, prev) => {
-      if (state.exams !== prev.exams) {
-        scheduleWeeklyReminders().catch(() => {});
-      }
+      if (state.exams !== prev.exams) refreshReminders("exam");
     });
     return () => {
+      if (reminderTimer) clearTimeout(reminderTimer);
       if (debounceTimer) clearTimeout(debounceTimer);
       unsub();
       unsubExam();

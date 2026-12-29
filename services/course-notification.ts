@@ -288,8 +288,20 @@ async function syncUpcomingLiveActivity(
   }
 }
 
-export function scheduleWeeklyReminders(): Promise<void> {
-  return enqueueReminderTask("schedule-reminders", doScheduleWeeklyReminders);
+export function scheduleWeeklyReminders(changes?: {
+  course: boolean;
+  exam: boolean;
+}): Promise<void> {
+  return enqueueReminderTask("schedule-reminders", async () => {
+    const settings = useSettingsStore.getState();
+    if (
+      changes &&
+      !(changes.course && settings.courseReminder) &&
+      !(changes.exam && settings.examReminder)
+    )
+      return;
+    await doScheduleWeeklyReminders(settings);
+  });
 }
 
 export type ReminderChange =
@@ -333,11 +345,11 @@ export function updateReminderSettings(
 }
 
 async function doScheduleWeeklyReminders(
-  settings: ReminderSettings = useSettingsStore.getState(),
+  settings: ReminderSettings,
 ): Promise<void> {
   const { courseReminder, examReminder, reminderMinutes } = settings;
 
-  await initNotificationChannel();
+  if (courseReminder || examReminder) await initNotificationChannel();
   await cancelScheduled();
 
   const scheduledIds = new Set<number>();
