@@ -232,28 +232,53 @@ interface SyncResult {
 export function syncCoursesToCalendar(
   targetCalendarIds?: string[],
 ): Promise<SyncResult> {
+  const ids = targetCalendarIds?.length
+    ? [...new Set(targetCalendarIds)]
+    : [APP_LOCAL_CALENDAR_ID];
+  return calendarQueue(() => syncCalendarTargets(ids));
+}
+
+export function refreshSyncedCalendar(): Promise<void> {
   return calendarQueue(async () => {
-    try {
-      return await doSyncCoursesToCalendar(targetCalendarIds);
-    } catch (error) {
-      reportError(error, {
-        module: "calendar-sync",
-        operation: "sync",
-        platform: Platform.OS,
-        platformVersion: String(Platform.Version),
-      });
-      return {
-        success: false,
-        count: 0,
-        failed: 0,
-        error: error instanceof Error ? error.message : t("calSync.errUnknown"),
-      };
+    if (!useSettingsStore.getState().calendarSync) return;
+    const { courses, termStart } = useCourseStore.getState();
+    if (!termStart || courses.length === 0) {
+      await doRemoveSyncedCalendarData(true);
+    } else {
+      await syncCalendarTargets();
     }
   });
 }
 
+async function syncCalendarTargets(
+  selectedIds?: string[],
+): Promise<SyncResult> {
+  try {
+    const result = await doSyncCoursesToCalendar(
+      selectedIds ?? useSettingsStore.getState().syncedCalendarIds,
+    );
+    if (result.success && selectedIds) {
+      useSettingsStore.getState().setSyncedCalendarIds(selectedIds);
+    }
+    return result;
+  } catch (error) {
+    reportError(error, {
+      module: "calendar-sync",
+      operation: "sync",
+      platform: Platform.OS,
+      platformVersion: String(Platform.Version),
+    });
+    return {
+      success: false,
+      count: 0,
+      failed: 0,
+      error: error instanceof Error ? error.message : t("calSync.errUnknown"),
+    };
+  }
+}
+
 async function doSyncCoursesToCalendar(
-  targetCalendarIds?: string[],
+  targetCalendarIds: string[],
 ): Promise<SyncResult> {
   const { courses, termStart } = useCourseStore.getState();
   if (!termStart || courses.length === 0) {
@@ -280,7 +305,7 @@ async function doSyncCoursesToCalendar(
   // 用负偏移表示在事件开始前提醒
   const reminderOffset = -reminderMinutes;
 
-  const requestedIds = new Set(targetCalendarIds ?? []);
+  const requestedIds = new Set(targetCalendarIds);
   const useLocalCalendar =
     requestedIds.size === 0 || requestedIds.has(APP_LOCAL_CALENDAR_ID);
   requestedIds.delete(APP_LOCAL_CALENDAR_ID);
@@ -410,9 +435,6 @@ async function doSyncCoursesToCalendar(
   const externalResults = writeResults.filter(
     (result) => result.calendar !== newAppCalendar,
   );
-  const currentExternalIds = new Set(
-    externalResults.map((result) => result.calendar.id),
-  );
 
   for (const result of externalResults) {
     const oldIds = oldExternalEventIds[result.calendar.id] ?? [];
@@ -433,8 +455,9 @@ async function doSyncCoursesToCalendar(
     requestedIds.size === externalResults.length &&
     externalResults.every((result) => result.complete);
   for (const [calendarId, ids] of Object.entries(oldExternalEventIds)) {
-    if (currentExternalIds.has(calendarId)) continue;
+    if (Object.hasOwn(nextExternalEventIds, calendarId)) continue;
     const canDelete =
+      !requestedIds.has(calendarId) &&
       completedResults.length > 0 &&
       (calendarId !== LEGACY_EVENT_IDS_KEY || allExternalTargetsComplete);
     const remainingIds = canDelete ? await deleteEventIds(ids) : ids;
@@ -473,11 +496,6 @@ async function doSyncCoursesToCalendar(
       error: t("calSync.errWriteFail"),
     };
   }
-
-  const resolvedCalendarIds = targets.map((calendar) =>
-    calendar === newAppCalendar ? APP_LOCAL_CALENDAR_ID : calendar.id,
-  );
-  useSettingsStore.getState().setSyncedCalendarIds(resolvedCalendarIds);
 
   return { success: true, count, failed };
 }
@@ -613,10 +631,6 @@ async function doRemoveSyncedCalendarData(
       error: error instanceof Error ? error.message : t("calSync.errUnknown"),
     };
   }
-}
-
-export function clearSyncedCalendarData(): Promise<RemoveSyncResult> {
-  return calendarQueue(() => doRemoveSyncedCalendarData(true));
 }
 
 export function deleteAppCalendar(): Promise<RemoveSyncResult> {

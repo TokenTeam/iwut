@@ -1,10 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { cleanExpiredExports } from "@/lib/sharing";
-import {
-  clearSyncedCalendarData,
-  syncCoursesToCalendar,
-} from "@/services/calendar-sync";
+import { refreshSyncedCalendar } from "@/services/calendar-sync";
 import {
   scheduleWeeklyReminders,
   syncBackgroundRefresh,
@@ -12,7 +9,6 @@ import {
 import { syncWidgetData } from "@/services/widget-sync";
 import { useCourseStore } from "@/store/course";
 import { useExamStore } from "@/store/exam";
-import { useSettingsStore } from "@/store/settings";
 
 const SYNC_DELAY_MS = 400;
 
@@ -61,16 +57,7 @@ export function useCourseSync(ready: boolean) {
         courseTimer = setTimeout(() => {
           courseTimer = null;
           syncWidgetData().catch(() => {});
-          const { calendarSync, syncedCalendarIds } =
-            useSettingsStore.getState();
-          if (!calendarSync) return;
-          if (!state.termStart || state.courses.length === 0) {
-            void clearSyncedCalendarData().catch(() => {});
-          } else {
-            void syncCoursesToCalendar(
-              syncedCalendarIds.length ? syncedCalendarIds : undefined,
-            ).catch(() => {});
-          }
+          void refreshSyncedCalendar().catch(() => {});
         }, SYNC_DELAY_MS);
       }
     });

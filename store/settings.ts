@@ -24,7 +24,6 @@ interface SettingsStore {
   setOpenCourseOnLaunch: (value: boolean) => void;
   setAutoRefreshCourses: (value: boolean) => void;
   setCourseDnd: (value: boolean) => void;
-  setCalendarSync: (value: boolean) => void;
   setSyncedCalendarIds: (ids: string[]) => void;
   setLanguage: (value: Lang) => void;
 }
@@ -51,8 +50,8 @@ export const useSettingsStore = create<SettingsStore>()(
       setAutoRefreshCourses: (value: boolean) =>
         set({ autoRefreshCourses: value }),
       setCourseDnd: (value: boolean) => set({ courseDnd: value }),
-      setCalendarSync: (value: boolean) => set({ calendarSync: value }),
-      setSyncedCalendarIds: (ids: string[]) => set({ syncedCalendarIds: ids }),
+      setSyncedCalendarIds: (ids) =>
+        set({ calendarSync: ids.length > 0, syncedCalendarIds: ids }),
       setLanguage: (value: Lang) => {
         set({ language: value });
         const tag = getNativeLanguageTag(value);

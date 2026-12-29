@@ -60,7 +60,6 @@ export default function OnboardingScreen() {
   const completeOnboarding = useOnboardingStore((s) => s.complete);
   const courseReminder = useSettingsStore((s) => s.courseReminder);
   const calendarSync = useSettingsStore((s) => s.calendarSync);
-  const setCalendarSync = useSettingsStore((s) => s.setCalendarSync);
 
   const hasCourses = courseCount > 0;
   const [selectedStep] = useState<StepId>(() =>
@@ -103,9 +102,8 @@ export default function OnboardingScreen() {
       setCalendarBusy(true);
       try {
         const result = await deleteAppCalendar();
-        if (result.success) {
-          setCalendarSync(false);
-        } else if (result.permissionDenied) {
+        if (result.success) return;
+        if (result.permissionDenied) {
           setPermissionIssue("calendar");
         } else {
           Toast.show({
@@ -133,7 +131,6 @@ export default function OnboardingScreen() {
     const result = await syncCoursesToCalendar();
     setCalendarBusy(false);
     if (result.success) {
-      setCalendarSync(true);
       Toast.show({
         type: result.failed > 0 ? "info" : "success",
         text1: t("calendarSet.syncedToast"),

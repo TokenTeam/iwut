@@ -130,7 +130,6 @@ export default function CalendarSettingsScreen() {
   const courses = useCourseStore((s) => s.courses);
   const termStart = useCourseStore((s) => s.termStart);
   const calendarSync = useSettingsStore((s) => s.calendarSync);
-  const setCalendarSync = useSettingsStore((s) => s.setCalendarSync);
   const syncedCalendarIds = useSettingsStore((s) => s.syncedCalendarIds);
   const [syncing, setSyncing] = useState(false);
   const [courseDataAction, setCourseDataAction] = useState<
@@ -247,7 +246,6 @@ export default function CalendarSettingsScreen() {
     try {
       const result = await deleteAppCalendar();
       if (result.success) {
-        setCalendarSync(false);
         Toast.show({
           type: "success",
           text1: t("calendarSet.syncRemoved"),
@@ -269,7 +267,6 @@ export default function CalendarSettingsScreen() {
     try {
       const result = await syncCoursesToCalendar(calendarIds);
       if (result.success) {
-        setCalendarSync(true);
         Toast.show({
           type: result.failed > 0 ? "info" : "success",
           text1: t("calendarSet.syncedToast"),
