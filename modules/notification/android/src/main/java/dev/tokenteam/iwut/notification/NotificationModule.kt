@@ -1,6 +1,7 @@
 package dev.tokenteam.iwut.notification
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import io.github.expo.modules.v2.ExpoModule
 import io.github.expo.modules.v2.JS
 import io.github.expo.modules.v2.Module
@@ -51,8 +53,8 @@ class NotificationModule : Module() {
 
     @JS
     suspend fun createChannel(id: String, name: String, description: String): Unit = withContext(serialIo) {
-        val manager = notificationManager ?: return@withContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = requireNotNull(notificationManager)
             val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
                 this.description = description
             }
@@ -70,10 +72,10 @@ class NotificationModule : Module() {
         ongoing: Boolean,
         autoDismiss: Boolean,
     ): Unit = withContext(serialIo) {
-        val context = androidContextOrNull ?: return@withContext
+        val context = requireNotNull(androidContextOrNull)
         val target = targetTimeMs.toLong()
 
-        postCountdown(context, id, channelId, title, body, target, ongoing, autoDismiss)
+        postCountdown(context, requireNotNull(notificationManager), id, channelId, title, body, target, ongoing, autoDismiss)
     }
 
     @JS
@@ -87,13 +89,13 @@ class NotificationModule : Module() {
         ongoing: Boolean,
         autoDismiss: Boolean,
     ): Unit = withContext(serialIo) {
-        val context = androidContextOrNull ?: return@withContext
+        val context = requireNotNull(androidContextOrNull)
         val target = targetTimeMs.toLong()
         val trigger = triggerAtMs.toLong()
         val now = System.currentTimeMillis()
         if (target <= now || trigger >= target) return@withContext
         if (trigger <= now) {
-            postCountdown(context, id, channelId, title, body, target, ongoing, autoDismiss)
+            postCountdown(context, requireNotNull(notificationManager), id, channelId, title, body, target, ongoing, autoDismiss)
             return@withContext
         }
 
@@ -114,7 +116,7 @@ class NotificationModule : Module() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager?.setExactAndAllowWhileIdle(
+        requireNotNull(alarmManager).setExactAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP, trigger, pendingIntent
         )
 
@@ -129,7 +131,7 @@ class NotificationModule : Module() {
         body: String,
         triggerAtMs: Double,
     ): Unit = withContext(serialIo) {
-        val context = androidContextOrNull ?: return@withContext
+        val context = requireNotNull(androidContextOrNull)
         val trigger = triggerAtMs.toLong()
 
         val intent = Intent(context, CountdownReceiver::class.java).apply {
@@ -146,7 +148,7 @@ class NotificationModule : Module() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager?.setExactAndAllowWhileIdle(
+        requireNotNull(alarmManager).setExactAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP, trigger, pendingIntent
         )
 
@@ -162,8 +164,20 @@ class NotificationModule : Module() {
     }
 
     @JS
+    suspend fun cancelCountdownsAfter(channelId: String, cutoffMs: Double): Unit = withContext(serialIo) {
+        val manager = requireNotNull(notificationManager)
+        for (active in manager.activeNotifications) {
+            val notification = active.notification
+            if (active.tag != null || notification.category != NotificationCompat.CATEGORY_EVENT) continue
+            if (!notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) continue
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.channelId != channelId) continue
+            if (notification.`when` > cutoffMs.toLong()) manager.cancel(active.id)
+        }
+    }
+
+    @JS
     suspend fun cancelScheduled(): Unit = withContext(serialIo) {
-        val context = androidContextOrNull ?: return@withContext
+        val context = requireNotNull(androidContextOrNull)
         cancelAllScheduledAlarms(context)
     }
 
@@ -183,7 +197,7 @@ class NotificationModule : Module() {
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
         pendingIntent?.let {
-            alarmManager?.cancel(it)
+            requireNotNull(alarmManager).cancel(it)
             it.cancel()
         }
     }

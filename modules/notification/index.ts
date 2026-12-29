@@ -45,6 +45,10 @@ interface NotificationNativeModule {
 
   cancelAll(): Promise<void>;
   cancelScheduled?: () => Promise<void>;
+  cancelCountdownsAfter?: (
+    channelId: string,
+    cutoffMs: number,
+  ) => Promise<void>;
   clearExpiredLiveActivities?: () => Promise<void>;
 }
 
@@ -60,6 +64,7 @@ export const scheduleNotification = NativeModule.scheduleNotification;
 export const cancel = NativeModule.cancel;
 export const cancelAll = NativeModule.cancelAll;
 export const cancelScheduled = NativeModule.cancelScheduled ?? cancelAll;
+export const cancelCountdownsAfter = NativeModule.cancelCountdownsAfter;
 export const clearExpiredLiveActivities =
   NativeModule.clearExpiredLiveActivities ?? (async () => {});
 

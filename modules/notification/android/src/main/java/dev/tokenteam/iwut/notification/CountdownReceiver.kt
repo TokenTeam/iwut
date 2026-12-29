@@ -44,7 +44,8 @@ class CountdownReceiver : BroadcastReceiver() {
             }
             val ongoing = intent.getBooleanExtra("ongoing", true)
             val autoDismiss = intent.getBooleanExtra("autoDismiss", true)
-            postCountdown(context, id, channelId, title, body, targetTimeMs, ongoing, autoDismiss)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            postCountdown(context, manager, id, channelId, title, body, targetTimeMs, ongoing, autoDismiss)
         }
 
         NotificationModule.removeTrackedId(context, id)
@@ -85,7 +86,7 @@ class CountdownReceiver : BroadcastReceiver() {
 }
 
 internal fun postCountdown(
-    context: Context, id: Int, channelId: String,
+    context: Context, manager: NotificationManager, id: Int, channelId: String,
     title: String, body: String, targetTimeMs: Long,
     ongoing: Boolean, autoDismiss: Boolean,
 ) {
@@ -110,7 +111,6 @@ internal fun postCountdown(
         builder.setShortCriticalText(body)
     }
 
-    val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val remaining = targetTimeMs - System.currentTimeMillis()
     if (remaining <= 0) return
     if (autoDismiss) builder.setTimeoutAfter(remaining)

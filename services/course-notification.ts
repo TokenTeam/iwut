@@ -8,6 +8,7 @@ import { reportError } from "@/lib/report";
 import { createTaskQueue } from "@/lib/task-queue";
 import {
   cancel,
+  cancelCountdownsAfter,
   cancelScheduled,
   clearExpiredLiveActivities,
   createChannel,
@@ -328,23 +329,28 @@ async function doScheduleWeeklyReminders(
 ): Promise<void> {
   const { courseReminder, examReminder, reminderMinutes } = settings;
 
-  try {
-    // iOS 重排通知时保留当前实时活动
-    await initNotificationChannel();
-    await cancelScheduled();
+  await initNotificationChannel();
+  await cancelScheduled();
 
-    const scheduledIds = new Set<number>();
-    const now = Date.now();
-    if (courseReminder) {
-      await scheduleCourseReminders(scheduledIds, reminderMinutes, now);
-    }
-
-    if (examReminder) {
-      await scheduleExamReminders(scheduledIds, now);
-    }
-  } finally {
-    await syncUpcomingLiveActivity(settings);
+  const scheduledIds = new Set<number>();
+  const now = Date.now();
+  await cancelCountdownsAfter?.(
+    CHANNEL_ID,
+    courseReminder ? now + reminderMinutes * 60_000 : 0,
+  );
+  if (courseReminder) {
+    await scheduleCourseReminders(scheduledIds, reminderMinutes, now);
   }
+  if (examReminder) {
+    await scheduleExamReminders(scheduledIds, now);
+  }
+
+  await syncUpcomingLiveActivity(settings).catch((error) =>
+    reportError(error, {
+      module: "course-notification",
+      action: "sync-live-activity",
+    }),
+  );
 }
 
 async function scheduleCourseReminders(
