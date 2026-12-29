@@ -17,7 +17,7 @@ class WidgetModule : Module() {
 
     @JS
     suspend fun setWidgetData(key: String, json: String): Unit = withContext(serialIo) {
-        val context = androidContextOrNull ?: return@withContext
+        val context = requireNotNull(androidContextOrNull)
         context
             .getSharedPreferences("widget_data", Context.MODE_PRIVATE)
             .edit()
@@ -27,7 +27,7 @@ class WidgetModule : Module() {
 
     @JS
     suspend fun reloadWidgets(): Unit = withContext(serialIo) {
-        val context = androidContextOrNull ?: return@withContext
+        val context = requireNotNull(androidContextOrNull)
         val manager = AppWidgetManager.getInstance(context)
         for (provider in listOf(ScheduleWidget::class.java, ScheduleSmallWidget::class.java)) {
             val widget = ComponentName(context, provider)

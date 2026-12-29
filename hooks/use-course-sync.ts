@@ -19,7 +19,7 @@ export function useCourseSync(ready: boolean) {
     const idle = requestIdleCallback(
       () => {
         // 启动期间的课程变更交给后续的订阅同步
-        if (!widgetChanged.current) void syncWidgetData().catch(() => {});
+        if (!widgetChanged.current) void syncWidgetData();
         cleanExpiredExports();
       },
       { timeout: 3000 },
@@ -56,7 +56,7 @@ export function useCourseSync(ready: boolean) {
         if (courseTimer) clearTimeout(courseTimer);
         courseTimer = setTimeout(() => {
           courseTimer = null;
-          syncWidgetData().catch(() => {});
+          void syncWidgetData();
           void refreshSyncedCalendar().catch(() => {});
         }, SYNC_DELAY_MS);
       }

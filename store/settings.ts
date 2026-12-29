@@ -4,8 +4,7 @@ import { persist } from "zustand/middleware";
 import { getNativeLanguageTag, isLang, type Lang, setLang } from "@/lib/i18n";
 import { zustandStorage } from "@/lib/storage";
 import { setApplicationLocales } from "@/modules/locale";
-import { reloadWidgets } from "@/modules/widget";
-import { syncWidgetLang } from "@/services/widget-sync";
+import { syncWidgetData } from "@/services/widget-sync";
 
 interface SettingsStore {
   hapticFeedback: boolean;
@@ -59,11 +58,7 @@ export const useSettingsStore = create<SettingsStore>()(
           // 原生模块不可用时，仍更新应用内翻译
         });
         setLang(value);
-        void syncWidgetLang()
-          .then(() => reloadWidgets())
-          .catch(() => {
-            // 部分构建不包含小组件模块
-          });
+        void syncWidgetData("language");
       },
     }),
     {

@@ -7,6 +7,7 @@ import {
   showUpcomingLiveActivity,
   syncBackgroundRefresh,
 } from "@/services/course-notification";
+import { syncWidgetData } from "@/services/widget-sync";
 import { useAnnouncementStore } from "@/store/announcements";
 import { useUpdateStore } from "@/store/update";
 
@@ -26,6 +27,7 @@ export function useAppRefresh(released: boolean) {
       previousState = state;
       if (!resumed) return;
       void syncBackgroundRefresh({ retryOnly: true });
+      void syncWidgetData("retry");
       if (Platform.OS === "ios") {
         showUpcomingLiveActivity().catch(() => {});
       }
