@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/react-native";
 
 import { SENTRY_DSN } from "@/constants/api";
 import { isNetworkError } from "@/lib/network-error";
-import { useTelemetryStore } from "@/store/telemetry";
+import { syncObserveConsent, useTelemetryStore } from "@/store/telemetry";
 
 Sentry.init({
   dsn: SENTRY_DSN,
@@ -87,6 +87,7 @@ import { useCourseSync } from "@/hooks/use-course-sync";
 import { useOnboardingRedirect } from "@/hooks/use-onboarding-redirect";
 import { useStartup } from "@/hooks/use-startup";
 import { t } from "@/lib/i18n";
+import { logLocalInfo } from "@/lib/logger";
 import { predictiveBack } from "@/modules/predictive-back";
 import { useSettingsStore } from "@/store/settings";
 import { useThemeStore } from "@/store/theme";
@@ -104,6 +105,9 @@ Observe.configure({
   integrations: {
     "expo-router": true,
   },
+});
+void syncObserveConsent(useTelemetryStore.getState().enabled).catch(() => {
+  logLocalInfo("Telemetry", "Failed to sync Observe consent on startup");
 });
 
 function RootLayout() {

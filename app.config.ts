@@ -117,7 +117,7 @@ const config: ExpoConfig = {
     "expo-secure-store",
     "expo-sharing",
     "expo-background-task",
-    "expo-observe",
+    ["expo-observe", { consent: "not-granted" }],
     [
       "expo-localization",
       {

@@ -308,7 +308,7 @@
     "privacy": "隐私",
     "telemetry": "遥测",
     "telemetryDisableTitle": "关闭遥测",
-    "telemetryDisableDesc": "遥测用于发现崩溃、定位问题并改善稳定性，不以识别个人身份为目的，也不用于广告或用户画像。诊断信息可能包含设备、网络及错误上下文，详见隐私政策。建议保持开启，关闭后将停止错误上报且无法使用应用内反馈，其他功能不受影响。",
+    "telemetryDisableDesc": "遥测用于发现崩溃、定位问题并改善稳定性，不以识别个人身份为目的，也不用于广告或用户画像，建议保持开启。\n关闭后将停止性能监测和错误上报，也无法使用应用内反馈。应用仍会通过 Expo Insights 记录冷启动，用于统计活跃用户和版本使用情况。详见隐私政策。",
     "telemetryKeepEnabled": "保持开启",
     "telemetryDisableConfirm": "仍要关闭",
     "telemetryFailed": "设置失败，请重试",

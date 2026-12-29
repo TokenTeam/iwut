@@ -1,7 +1,12 @@
 import * as Sentry from "@sentry/react-native";
+import { Observe } from "expo-observe";
 import { create } from "zustand";
 
 import { Telemetry } from "@/modules/telemetry";
+
+export function syncObserveConsent(enabled: boolean) {
+  return Observe.setConsent(enabled ? "granted" : "not-granted");
+}
 
 interface TelemetryStore {
   enabled: boolean;
@@ -22,16 +27,21 @@ export const useTelemetryStore = create<TelemetryStore>((set, get) => ({
     if (options && !enabled) options.enabled = false;
     try {
       await Telemetry.setEnabled(enabled);
-      if (options) options.enabled = !__DEV__ && enabled;
       // 关闭时初始化的客户端需要在重新开启后安装集成
       if (enabled && !__DEV__ && client && options) {
+        options.enabled = true;
         for (const integration of options.integrations) {
           client.addIntegration(integration);
         }
       }
+      await syncObserveConsent(enabled);
     } catch (error) {
-      set({ enabled: previous });
-      if (options) options.enabled = !__DEV__ && previous;
+      if (Telemetry.isEnabled() !== previous) {
+        await Telemetry.setEnabled(previous).catch(() => {});
+      }
+      const restored = Telemetry.isEnabled();
+      if (options) options.enabled = !__DEV__ && restored;
+      set({ enabled: restored });
       throw error;
     } finally {
       set({ updating: false });

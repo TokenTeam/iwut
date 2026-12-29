@@ -308,7 +308,7 @@
     "privacy": "Privacy",
     "telemetry": "Telemetry",
     "telemetryDisableTitle": "Disable telemetry",
-    "telemetryDisableDesc": "Telemetry helps us find crashes, fix problems and improve stability. It is not intended to identify you or used for advertising or profiling. Diagnostics may include device details, network information and error context, as described in the privacy policy. We recommend keeping it on. Turning it off stops error reporting and disables in-app feedback. Other features are unaffected.",
+    "telemetryDisableDesc": "Telemetry helps us detect crashes, diagnose problems, and improve stability. We don’t use it to identify you, serve ads, or build user profiles. We recommend keeping it on.\nTurning off telemetry stops performance monitoring and error reporting and disables in-app feedback. Expo Insights will still record cold starts to measure active users and app version usage. See the privacy policy for details.",
     "telemetryKeepEnabled": "Keep enabled",
     "telemetryDisableConfirm": "Disable anyway",
     "telemetryFailed": "Could not save this setting. Please try again.",
