@@ -6,6 +6,11 @@ import { useReducedMotion } from "react-native-reanimated";
 
 import { Colors } from "@/constants/theme";
 import { logger } from "@/lib/logger";
+import {
+  logStartup,
+  markRootLayout,
+  markSplashReleased,
+} from "@/lib/startup-metrics";
 import { useStartupStore } from "@/store/startup";
 
 const RENDER_WAIT_MS = 2000;
@@ -45,7 +50,14 @@ export function useStartup({
         ? state.courseReady
         : true,
   );
-  const onRootLayout = useCallback(() => setRootLaidOut(true), []);
+  const onRootLayout = useCallback(() => {
+    markRootLayout();
+    setRootLaidOut(true);
+  }, []);
+
+  useEffect(() => {
+    if (ready) return logStartup(reducedMotion);
+  }, [ready, reducedMotion]);
 
   useEffect(() => {
     if (!assetsReady || !inTabs || needsOnboarding) return;
@@ -91,9 +103,14 @@ export function useStartup({
           courseReady,
           timedOut,
         });
-        void SplashScreen.hideAsync()
-          .catch(() => {})
-          .finally(() => setReleased(true));
+        const release = (hideFailed: boolean) => {
+          markSplashReleased(timedOut, hideFailed);
+          setReleased(true);
+        };
+        void SplashScreen.hideAsync().then(
+          () => release(false),
+          () => release(true),
+        );
       });
     });
     return () => {

@@ -21,14 +21,23 @@ const transport: transportFunctionType<object> = ({
   const method = level.text as LogLevelName;
   appendLog(method, extension, message);
   console[method](message);
+  writeFileLog(level.severity, message);
+};
+
+export function logLocalInfo(module: string, message: string) {
+  appendLog("info", module, message);
+  writeFileLog(LogLevel.Info, message);
+}
+
+function writeFileLog(level: LogLevel, message: string) {
   if (fileFailed) return;
   if (fileReady) {
-    FileLogger.write(level.severity, message);
+    FileLogger.write(level, message);
   } else {
     if (pending.length >= 100) pending.shift();
-    pending.push({ level: level.severity, message });
+    pending.push({ level, message });
   }
-};
+}
 
 export const logger = nativeLogger.createLogger({
   severity: isDebug ? "debug" : "info",
