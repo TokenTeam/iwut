@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { isFresh } from "@/lib/cache-time";
 import { isNetworkError } from "@/lib/network-error";
 import { reportError } from "@/lib/report";
 import { zustandStorage } from "@/lib/storage";
@@ -9,11 +10,13 @@ import {
   fetchUpdateManifest,
   getCurrentAppVersion,
   getCurrentChannel,
+  parseUpdateManifest,
   summarizeUpdate,
   type LocalizedString,
   type Release,
   type ReleaseDownloadUrl,
   type UpdateLevel,
+  type UpdateManifest,
 } from "@/services/update-config";
 
 const MIN_CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -42,6 +45,12 @@ interface UpdateStore {
   dismissedRecommendedVersions: string[];
   requiredDismissCounts: Record<string, number>;
 
+  cache: {
+    appVersion: string;
+    channel: string;
+    checkedAt: number;
+    manifest: UpdateManifest;
+  } | null;
   checking: boolean;
   checkedAt: number | null;
   attemptedAt: number | null;
@@ -70,6 +79,7 @@ export const useUpdateStore = create<UpdateStore>()(
       dismissedRecommendedVersions: [],
       requiredDismissCounts: {},
 
+      cache: null,
       checking: false,
       checkedAt: null,
       attemptedAt: null,
@@ -116,28 +126,30 @@ export const useUpdateStore = create<UpdateStore>()(
 
       check: (options) => {
         if (pendingCheck) return pendingCheck;
-        const checkedAt = get().checkedAt;
-        const attemptedAt = get().attemptedAt;
+        const { checkedAt, attemptedAt, cache } = get();
         if (
           !options?.force &&
-          ((checkedAt !== null &&
-            Date.now() - checkedAt < MIN_CHECK_INTERVAL_MS) ||
-            (attemptedAt !== null &&
-              Date.now() - attemptedAt < RETRY_INTERVAL_MS))
+          (isFresh(checkedAt, MIN_CHECK_INTERVAL_MS) ||
+            isFresh(attemptedAt, RETRY_INTERVAL_MS))
         ) {
           return Promise.resolve({ status: "skipped" });
         }
-        set({ checking: true, attemptedAt: Date.now() });
+        const currentVersion = getCurrentAppVersion();
+        const channel = getCurrentChannel();
+        const cached =
+          !options?.force &&
+          cache?.appVersion === currentVersion &&
+          cache.channel === channel &&
+          isFresh(cache.checkedAt, MIN_CHECK_INTERVAL_MS)
+            ? parseUpdateManifest(cache.manifest)
+            : null;
+        if (!cached) set({ checking: true, attemptedAt: Date.now() });
         pendingCheck = (async (): Promise<UpdateCheckResult> => {
           try {
-            const manifest = await fetchUpdateManifest();
+            const manifest = cached ?? (await fetchUpdateManifest());
             if (!manifest) return { status: "failed" };
-            const currentVersion = getCurrentAppVersion();
-            const summary = summarizeUpdate(
-              manifest,
-              getCurrentChannel(),
-              currentVersion,
-            );
+            const summary = summarizeUpdate(manifest, channel, currentVersion);
+            const fetchedAt = cached && cache ? cache.checkedAt : Date.now();
 
             const prev = get();
             const dismissedRecommendedVersions =
@@ -159,19 +171,16 @@ export const useUpdateStore = create<UpdateStore>()(
                   )));
 
             set({
-              channel: summary.channel,
-              hasUpdate: summary.hasUpdate,
-              level: summary.level,
-              latestVersion: summary.latestVersion,
-              applicableReleases: summary.applicableReleases,
-              reason: summary.reason,
-              downloadUrl: summary.downloadUrl,
-              blockedByMinVersion: summary.blockedByMinVersion,
-              blockedByDeparted: summary.blockedByDeparted,
-              isRollout: summary.isRollout,
+              ...summary,
+              cache: {
+                appVersion: currentVersion,
+                channel,
+                checkedAt: fetchedAt,
+                manifest,
+              },
               dismissedRecommendedVersions,
               requiredDismissCounts,
-              checkedAt: Date.now(),
+              checkedAt: fetchedAt,
               modalOpen: summary.hasUpdate && (autoOpen || prev.modalOpen),
             });
             return { status: "success", hasUpdate: summary.hasUpdate };
@@ -181,7 +190,7 @@ export const useUpdateStore = create<UpdateStore>()(
             }
             return { status: "failed" };
           } finally {
-            set({ checking: false });
+            if (!cached) set({ checking: false });
           }
         })().finally(() => {
           pendingCheck = null;
@@ -193,6 +202,7 @@ export const useUpdateStore = create<UpdateStore>()(
       name: "update",
       storage: zustandStorage,
       partialize: (s) => ({
+        ...(s.cache && { cache: s.cache }),
         dismissedRecommendedVersions: s.dismissedRecommendedVersions,
         requiredDismissCounts: s.requiredDismissCounts,
       }),
@@ -234,6 +244,7 @@ export const useUpdateStore = create<UpdateStore>()(
         }
         return {
           ...current,
+          cache: saved?.cache ?? null,
           dismissedRecommendedVersions,
           requiredDismissCounts,
         };

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { isFresh } from "@/lib/cache-time";
 import { isNetworkError } from "@/lib/network-error";
 import { getReadNotificationExpiry } from "@/lib/notifications";
 import { reportError } from "@/lib/report";
@@ -19,6 +20,7 @@ interface ReadAnnouncement {
 }
 
 interface PersistedAnnouncements {
+  fetchedAt: number | null;
   announcements: Announcement[];
   dismissedIds: string[];
   readAnnouncements: Record<string, ReadAnnouncement>;
@@ -27,7 +29,6 @@ interface PersistedAnnouncements {
 interface AnnouncementStore extends PersistedAnnouncements {
   fetching: boolean;
   fetchFailed: boolean;
-  fetchedAt: number | null;
   attemptedAt: number | null;
   fetch: (options?: { force?: boolean }) => Promise<void>;
   dismiss: (id: string) => void;
@@ -46,14 +47,11 @@ export const useAnnouncementStore = create<AnnouncementStore>()(
       attemptedAt: null,
       fetch: async (options) => {
         if (get().fetching) return;
-        const fetchedAt = get().fetchedAt;
-        const attemptedAt = get().attemptedAt;
+        const { fetchedAt, attemptedAt } = get();
         if (
           !options?.force &&
-          ((fetchedAt !== null &&
-            Date.now() - fetchedAt < MIN_FETCH_INTERVAL_MS) ||
-            (attemptedAt !== null &&
-              Date.now() - attemptedAt < RETRY_INTERVAL_MS))
+          (isFresh(fetchedAt, MIN_FETCH_INTERVAL_MS) ||
+            isFresh(attemptedAt, RETRY_INTERVAL_MS))
         ) {
           return;
         }
@@ -139,6 +137,7 @@ export const useAnnouncementStore = create<AnnouncementStore>()(
         const readAt = Date.now();
         return {
           announcements,
+          fetchedAt: null,
           dismissedIds: previous?.dismissedIds ?? [],
           readAnnouncements: Object.fromEntries(
             announcements
@@ -152,6 +151,7 @@ export const useAnnouncementStore = create<AnnouncementStore>()(
       },
       partialize: (s) => ({
         announcements: s.announcements,
+        fetchedAt: s.fetchedAt,
         dismissedIds: s.dismissedIds,
         readAnnouncements: s.readAnnouncements,
       }),
