@@ -1,7 +1,7 @@
 {
   "name": "iwut",
   "main": "expo-router/entry",
-  "version": "0.3.38",
+  "version": "0.3.39",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {
@@ -64,9 +64,9 @@
     "expo-updates": "~59.0.3",
     "expo-web-browser": "~59.0.1",
     "jszip": "3.10.2",
-    "lucide": "~1.96.0",
+    "lucide": "~1.97.0",
     "nativewind": "5.0.0-rc.0",
-    "node-forge": "~1.4.6",
+    "node-forge": "~1.7.0",
     "prism-react-renderer": "2.4.1",
     "prismjs": "1.30.0",
     "qrcode": "1.5.4",
