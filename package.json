@@ -65,7 +65,7 @@
     "expo-web-browser": "~59.0.1",
     "jszip": "3.10.2",
     "lucide": "~1.97.0",
-    "nativewind": "5.0.0-rc.0",
+    "nativewind": "5.0.0-rc.2",
     "node-forge": "~1.7.0",
     "prism-react-renderer": "2.4.1",
     "prismjs": "1.30.0",
